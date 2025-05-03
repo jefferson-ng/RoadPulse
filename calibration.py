@@ -1,61 +1,75 @@
+# calibration.py
+
 import cv2
 import json
 import os
 
-# --- User input ---
-camera_name = input("Enter a name for this camera setup: ").strip().replace(" ", "_")
-video_path = input("Enter path to video or RTSP stream for calibration: ").strip()
+def get_user_input():
+    camera_name = input("Enter a name for this camera setup: ").strip().replace(" ", "_")
+    video_path = input("Enter path to video or RTSP stream for calibration: ").strip()
+    return camera_name, video_path
 
-# --- Open the video or stream ---
-cap = cv2.VideoCapture(video_path)
+def load_first_frame(video_path):
+    cap = cv2.VideoCapture(video_path)
+    ret, frame = cap.read()
+    cap.release()
+    if not ret:
+        print("Could not read video or stream.")
+        return None
+    return frame
 
-# --- Load first frame ---
-ret, frame = cap.read()
-cap.release()
+def collect_calibration_points(frame):
+    points = []
 
-if not ret:
-    print("Could not read video or stream.")
-    exit()
+    def click_event(event, x, y, flags, param):
+        if event == cv2.EVENT_LBUTTONDOWN:
+            points.append((x, y))
+            cv2.circle(frame, (x, y), 5, (0, 0, 255), -1)
+            if len(points) == 2:
+                cv2.line(frame, points[0], points[1], (0, 255, 0), 2)
+            cv2.imshow("Calibration", frame)
 
-# --- Collect 2 points ---
-points = []
+    print("Click two points that represent a known distance (e.g., 3.5 meters).")
+    cv2.imshow("Calibration", frame)
+    cv2.setMouseCallback("Calibration", click_event)
+    cv2.waitKey(0)
+    cv2.destroyAllWindows()
 
-def click_event(event, x, y, flags, param):
-    if event == cv2.EVENT_LBUTTONDOWN:
-        points.append((x, y))
-        cv2.circle(frame, (x, y), 5, (0, 0, 255), -1)
-        if len(points) == 2:
-            cv2.line(frame, points[0], points[1], (0, 255, 0), 2)
-        cv2.imshow("Calibration", frame)
+    return points
 
-print("Click two points that represent a known distance (e.g., 3.5 meters).")
-cv2.imshow("Calibration", frame)
-cv2.setMouseCallback("Calibration", click_event)
-cv2.waitKey(0)
-cv2.destroyAllWindows()
+def calculate_scale(points):
+    if len(points) != 2:
+        print("You must click exactly two points.")
+        return None
 
-if len(points) != 2:
-    print("You must click exactly two points.")
-    exit()
+    dx = points[1][0] - points[0][0]
+    dy = points[1][1] - points[0][1]
+    pixel_dist = (dx**2 + dy**2)**0.5
 
-# --- Calculate pixel-to-meter ---
-dx = points[1][0] - points[0][0]
-dy = points[1][1] - points[0][1]
-pixel_dist = (dx**2 + dy**2)**0.5
-real_dist = float(input("Enter real-world distance in meters: "))
-scale = real_dist / pixel_dist
+    real_dist = float(input("Enter real-world distance in meters: "))
+    return real_dist / pixel_dist
 
-# --- Save calibration file ---
-os.makedirs("calibrations", exist_ok=True)
-filename = f"calibrations/calibration_{camera_name}.json"
+def save_calibration(camera_name, video_path, scale):
+    os.makedirs("calibrations", exist_ok=True)
+    filename = f"calibrations/calibration_{camera_name}.json"
+    data = {
+        "camera_name": camera_name,
+        "video_path": video_path,
+        "pixel_to_meter": scale
+    }
+    with open(filename, "w") as f:
+        json.dump(data, f, indent=4)
+    print(f"Calibration saved to {filename}")
 
-data = {
-    "camera_name": camera_name,
-    "video_path": video_path,
-    "pixel_to_meter": scale
-}
+def main():
+    camera_name, video_path = get_user_input()
+    frame = load_first_frame(video_path)
+    if frame is None:
+        return
 
-with open(filename, "w") as f:
-    json.dump(data, f, indent=4)
+    points = collect_calibration_points(frame)
+    scale = calculate_scale(points)
+    if scale is not None:
+        save_calibration(camera_name, video_path, scale)
 
-print(f"Calibration saved to {filename}")
+# For terminal use or when imported from main.py

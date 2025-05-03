@@ -1,3 +1,5 @@
+import subprocess
+
 def show_menu():
     print("1. Run Calibration to add a camera")
     print("2. Run Tracking")
@@ -11,13 +13,13 @@ def main():
         choice = show_menu()
         if choice == "1":
             import calibration
-            calibration.run()
+            calibration.main()
         elif choice == "2":
             import trackCarCount
-            trackCarCount.run()
+            trackCarCount.main()
         elif choice == "3":
             import speedDetection
-            speedDetection.run()
+            speedDetection.main()
         elif choice == "0":
             print("Exiting the program.")
             break

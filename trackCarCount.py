@@ -2,63 +2,92 @@ import cv2
 import json
 import os
 from ultralytics import YOLO
-import torch as t
 
-calib_dir = "calibrations"
-files = [f for f in os.listdir(calib_dir) if f.endswith(".json")]
+def list_calibration_files(calib_dir="calibrations"):
+    return [f for f in os.listdir(calib_dir) if f.endswith(".json")]
 
-if not files:
-    print("No calibration files found.")
-    exit()
+def select_camera(files):
+    print("\nAvailable Calibrated Cameras:")
+    for i, fname in enumerate(files):
+        print(f"{i + 1}. {fname.replace('calibration_', '').replace('.json', '')}")
 
-# --- List options ---
-print("\nAvailable Calibrated Cameras:")
-for i, fname in enumerate(files):
-    print(f"{i + 1}. {fname.replace('calibration_', '').replace('.json', '')}")
+    try:
+        choice = int(input("\nSelect a camera by number: ")) - 1
+        if 0 <= choice < len(files):
+            return files[choice]
+    except ValueError:
+        pass
 
-choice = int(input("\nSelect a camera by number: ")) - 1
-if choice < 0 or choice >= len(files):
     print("Invalid selection.")
-    exit()
+    return None
 
-# --- Load chosen calibration ---
-selected_file = os.path.join(calib_dir, files[choice])
-with open(selected_file) as f:
-    calib = json.load(f)
+def load_calibration(filepath):
+    with open(filepath) as f:
+        return json.load(f)
 
-video_path = calib["video_path"]
+def run_tracking(video_path):
+    cap = cv2.VideoCapture(video_path)
+    if not cap.isOpened():
+        print("Could not open video stream.")
+        return
 
-cap = cv2.VideoCapture(video_path) # Use the stream URL for RTSP or a local video file
-assert cap.isOpened(), "Could not open YouTube stream."
+    model = YOLO("yolo11n.pt")
+    fps = cap.get(cv2.CAP_PROP_FPS)
+    delay = int(1000 / fps) if fps > 0 else 30
 
-model = YOLO("yolo11n.pt") # If you need to use a smaller model, use "yolo11m.pt" or even "yolo11s.pt"
+    total_cars_count = 0
+    saved_ids = []
 
-fps = cap.get(cv2.CAP_PROP_FPS) # Get the frames per second of the video
-delay = int(1000 / fps) # Calculate the delay between frames in milliseconds
+    while cap.isOpened():
+        success, frame = cap.read()
+        if not success:
+            break
 
-totalCarsCount = 0 
-saved_ids = [] # Array of ids, used to check if car is already counted
+        results = model.track(
+            frame,
+            tracker="botsort.yaml",
+            verbose=False,
+            persist=True,
+            classes=2  # Car class
+        )
 
-while cap.isOpened(): # Loop through the frames of the video/stream till it ends
-    success, frame = cap.read() # Read the next frame
-    if success:
-        results = model.track(frame, tracker="botsort.yaml", verbose=False, persist=True, classes=2) # Track with the model: with no concole output, only track the class 2(cars), persist=True to keep the tracker alive, and use the bytetrack.yaml tracker
         ids = results[0].boxes.id
-        if ids is not None:
-            ids = ids.tolist()
-        else:
-            ids = []
-        for id in ids: # Iterate through the ids of the detected objects and add to count if new
-            if id not in saved_ids:
-                saved_ids.append(id)
-                totalCarsCount += 1 
-        annotated_frame = results[0].plot() # Annotate the frame with the results
-        cv2.putText(annotated_frame, f'Total Cars Count: {totalCarsCount}', (10, 30),
-                    cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2) # Add the total count to the frame
-        cv2.imshow("YOLO Inference", annotated_frame) # Show the analyzed frame
-        if cv2.waitKey(delay) & 0xFF == ord("q"): # Wait for the delay and check if 'q' is pressed to exit
-           break
-    else:
-        break
-cap.release()
-cv2.destroyAllWindows()
+        ids = ids.tolist() if ids is not None else []
+
+        for obj_id in ids:
+            if obj_id not in saved_ids:
+                saved_ids.append(obj_id)
+                total_cars_count += 1
+
+        annotated_frame = results[0].plot()
+        cv2.putText(
+            annotated_frame,
+            f'Total Cars Count: {total_cars_count}',
+            (10, 30),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            1,
+            (0, 255, 0),
+            2
+        )
+
+        cv2.imshow("YOLO Inference", annotated_frame)
+        if cv2.waitKey(delay) & 0xFF == ord("q"):
+            break
+
+    cap.release()
+    cv2.destroyAllWindows()
+
+def main():
+    calib_dir = "calibrations"
+    files = list_calibration_files(calib_dir)
+
+    if not files:
+        print("No calibration files found.")
+        return
+
+    selected_file = select_camera(files)
+    if not selected_file:
+        return
+
+    calib = load_calibration(os.path.join(calib_dir, selected_file))
+    run_tracking(calib["video_path"])
