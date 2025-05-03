@@ -39,11 +39,10 @@ video_writer = cv2.VideoWriter("speed_management.avi", cv2.VideoWriter_fourcc(*"
 speedestimator = solutions.SpeedEstimator(
     show=True,  # display the output
     model="yolo11n.pt",  # path to the YOLO11 model file.
+    meter_per_pixel=pixel_to_meter,  
     fps=fps,
     verbose=False,
-    persist=True,
     tracker="botsort.yaml",       
-    meter_per_pixel=pixel_to_meter,  
     classes=[0, 2],
 )
 delay = int(1000/fps)  # delay in milliseconds
@@ -56,7 +55,6 @@ while cap.isOpened():
         break
 
     results = speedestimator(im0)
-    print(results)  # access the output
 
     video_writer.write(results.plot_im)  # write the processed frame.
     

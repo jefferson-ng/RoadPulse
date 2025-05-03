@@ -43,7 +43,11 @@ while cap.isOpened(): # Loop through the frames of the video/stream till it ends
     success, frame = cap.read() # Read the next frame
     if success:
         results = model.track(frame, tracker="botsort.yaml", verbose=False, persist=True, classes=2) # Track with the model: with no concole output, only track the class 2(cars), persist=True to keep the tracker alive, and use the bytetrack.yaml tracker
-        ids = results[0].boxes.id.cpu().tolist()
+        ids = results[0].boxes.id
+        if ids is not None:
+            ids = ids.tolist()
+        else:
+            ids = []
         for id in ids: # Iterate through the ids of the detected objects and add to count if new
             if id not in saved_ids:
                 saved_ids.append(id)
