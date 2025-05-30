@@ -6,9 +6,6 @@ from PyQt5.QtCore import Qt
 import json
 import os
 import glob
-from datetime import datetime
-import cv2
-from ultralytics import YOLO
 
 class CameraCalibrationUI(QMainWindow):
     def __init__(self):
@@ -200,5 +197,8 @@ class OperationDialog(QDialog):
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     window = CameraCalibrationUI()
+    window.setWindowFlags(Qt.Window | Qt.WindowTitleHint | 
+                          Qt.WindowSystemMenuHint | Qt.WindowMinimizeButtonHint |
+                          Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint)
     window.show()
     sys.exit(app.exec_())

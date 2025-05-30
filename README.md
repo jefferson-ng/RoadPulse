@@ -5,6 +5,8 @@ All pip installs, for example "pip install ultralytics".
 Start the program with "python init.py" in the right directory.
 Here you can add calibrations(currently only video files(click 2 point, width of lane, and press enter)) or delete them. Then by double clicking start trackinf or speed estimation(Sometimes it say VSCode is not answering, just click wait in this scenario). Close thos with q.
 
+Problems: If Window is not movable, use "QT_QPA_PLATFORM=xcb python init.py" -> Linux Problem with this Library
+
 Some things im currently trying and want to save the links of:
 Dataset for lane Training: https://universe.roboflow.com/demarcationbased-road-lane-segmentation/road-lane-instance-segmentation/dataset/2/download
 
