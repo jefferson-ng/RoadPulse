@@ -34,19 +34,20 @@ def run_speed_estimation(video_path, pixel_to_meter):
         return
 
     w, h, fps = (int(cap.get(x)) for x in (cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT, cv2.CAP_PROP_FPS))
-    video_writer = cv2.VideoWriter("speed_management.avi", cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
-
+    region = [(0,int(h*0.7)),(w,int(h*0.7)),(w,int(h*0.9)),(0,int(h*0.9))]
+    
     speedestimator = solutions.SpeedEstimator(
-        show=True,
-        model="yolo11n.pt",  # Adjust path if needed
+        show=False,
+        model="yolo12l.pt", 
         meter_per_pixel=pixel_to_meter,
         fps=fps,
         verbose=False,
         tracker="botsort.yaml",
         classes=[0, 2],
+        region=region,
     )
 
-    delay = int(1000 / fps)
+    #delay = int(1000 / fps)
 
     while cap.isOpened():
         success, im0 = cap.read()
@@ -55,26 +56,12 @@ def run_speed_estimation(video_path, pixel_to_meter):
             break
 
         results = speedestimator(im0)
-        video_writer.write(results.plot_im)
-
-        if cv2.waitKey(delay) & 0xFF == ord("q"):
+        cv2.imshow("Speed Estimation", results.plot_im)
+        
+        if cv2.waitKey(1) & 0xFF == ord("q"):
             break
-
     cap.release()
-    video_writer.release()
-    cv2.destroyAllWindows()
+    cv2.destroyAllWindows()    
 
-def main():
-    calib_dir = "calibrations"
-    files = list_calibration_files(calib_dir)
-
-    if not files:
-        print("No calibration files found.")
-        return
-
-    selected_filename = select_camera(files)
-    if not selected_filename:
-        return
-
-    calib = load_calibration(os.path.join(calib_dir, selected_filename))
-    run_speed_estimation(calib["video_path"], calib["pixel_to_meter"])
+def main(video_path, pixel_to_meter):
+    run_speed_estimation(video_path, pixel_to_meter)

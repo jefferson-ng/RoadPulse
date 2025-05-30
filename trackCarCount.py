@@ -3,28 +3,6 @@ import json
 import os
 from ultralytics import YOLO
 
-def list_calibration_files(calib_dir="calibrations"):
-    return [f for f in os.listdir(calib_dir) if f.endswith(".json")]
-
-def select_camera(files):
-    print("\nAvailable Calibrated Cameras:")
-    for i, fname in enumerate(files):
-        print(f"{i + 1}. {fname.replace('calibration_', '').replace('.json', '')}")
-
-    try:
-        choice = int(input("\nSelect a camera by number: ")) - 1
-        if 0 <= choice < len(files):
-            return files[choice]
-    except ValueError:
-        pass
-
-    print("Invalid selection.")
-    return None
-
-def load_calibration(filepath):
-    with open(filepath) as f:
-        return json.load(f)
-
 def run_tracking(video_path):
     cap = cv2.VideoCapture(video_path)
     if not cap.isOpened():
@@ -77,17 +55,5 @@ def run_tracking(video_path):
     cap.release()
     cv2.destroyAllWindows()
 
-def main():
-    calib_dir = "calibrations"
-    files = list_calibration_files(calib_dir)
-
-    if not files:
-        print("No calibration files found.")
-        return
-
-    selected_file = select_camera(files)
-    if not selected_file:
-        return
-
-    calib = load_calibration(os.path.join(calib_dir, selected_file))
-    run_tracking(calib["video_path"])
+def main(video_path):
+    run_tracking(video_path)

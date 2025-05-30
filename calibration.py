@@ -4,10 +4,6 @@ import cv2
 import json
 import os
 
-def get_user_input():
-    camera_name = input("Enter a name for this camera setup: ").strip().replace(" ", "_")
-    video_path = input("Enter path to video or RTSP stream for calibration: ").strip()
-    return camera_name, video_path
 
 def load_first_frame(video_path):
     cap = cv2.VideoCapture(video_path)
@@ -46,7 +42,7 @@ def calculate_scale(points):
     dy = points[1][1] - points[0][1]
     pixel_dist = (dx**2 + dy**2)**0.5
 
-    real_dist = float(input("Enter real-world distance in meters: "))
+    real_dist = 3.5
     return real_dist / pixel_dist
 
 def save_calibration(camera_name, video_path, scale):
@@ -61,8 +57,7 @@ def save_calibration(camera_name, video_path, scale):
         json.dump(data, f, indent=4)
     print(f"Calibration saved to {filename}")
 
-def main():
-    camera_name, video_path = get_user_input()
+def main(camera_name, video_path):
     frame = load_first_frame(video_path)
     if frame is None:
         return
