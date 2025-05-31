@@ -35,7 +35,6 @@ def run_speed_estimation(video_path, pixel_to_meter):
 
     w, h, fps = (int(cap.get(x)) for x in (cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT, cv2.CAP_PROP_FPS))
     region = [(0,int(h*0.7)),(w,int(h*0.7)),(w,int(h*0.9)),(0,int(h*0.9))]
-    
     speedestimator = solutions.SpeedEstimator(
         show=False,
         model="yolo12l.pt", 
@@ -43,11 +42,11 @@ def run_speed_estimation(video_path, pixel_to_meter):
         fps=fps,
         verbose=False,
         tracker="botsort.yaml",
-        classes=[0, 2],
+        classes=[2,7],
         region=region,
     )
 
-    #delay = int(1000 / fps)
+    delay = int(1000 / fps)
 
     while cap.isOpened():
         success, im0 = cap.read()
@@ -55,10 +54,10 @@ def run_speed_estimation(video_path, pixel_to_meter):
             print("Video frame is empty or processing is complete.")
             break
 
-        results = speedestimator(im0)
+        results = speedestimator.process(im0)
         cv2.imshow("Speed Estimation", results.plot_im)
         
-        if cv2.waitKey(1) & 0xFF == ord("q"):
+        if cv2.waitKey(delay) & 0xFF == ord("q"):
             break
     cap.release()
     cv2.destroyAllWindows()    

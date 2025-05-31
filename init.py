@@ -6,6 +6,7 @@ from PyQt5.QtCore import Qt
 import json
 import os
 import glob
+import subprocess
 
 class CameraCalibrationUI(QMainWindow):
     def __init__(self):
@@ -117,9 +118,11 @@ class CameraCalibrationUI(QMainWindow):
         if mode == "track":
             import trackCarCount
             trackCarCount.main(camera['video_path'])
+            #subprocess.run(["python", "trackCarCount.py", camera['video_path']])
         elif mode == "speed":
             import speedDetection
             speedDetection.main(camera['video_path'], camera['pixel_to_meter'])
+            #subprocess.run(["python", "speedDetection.py", camera['video_path'], str(camera['pixel_to_meter'])])
 
     def calibrate_new_camera(self):
         """Create a new camera calibration"""
