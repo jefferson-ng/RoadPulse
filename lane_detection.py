@@ -61,8 +61,7 @@ def annotate_lanes(camera_name, video_path):
 
     # Save to JSON
     os.makedirs("lane_data", exist_ok=True)
-    filename = os.path.splitext(os.path.basename(video_path))[0]
-    output_path = os.path.join("lane_data", f"{filename}_lanedata.json")
+    output_path = os.path.join("lane_data", f"lanedata_{camera_name}.json")
 
     lane_data = {
         "camera_name": camera_name,
