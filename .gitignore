@@ -31,7 +31,7 @@ speed_management.avi
 # Calibration and output files
 calibrations/
 *.json
-lanedata/
+lane_data/
 
 # VSCode settings
 .vscode/
