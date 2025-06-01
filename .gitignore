@@ -33,3 +33,9 @@ calibrations/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Yolo model files
+yolo*
+
+# Processed images files
+*.jpg
