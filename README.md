@@ -3,7 +3,7 @@ Steps to run this.
 All pip installs, for example "pip install ultralytics".
 
 Start the program with "python init.py" in the right directory.
-Here you can add calibrations(currently only video files(click 2 point, width of lane, and press enter)) or delete them. Then by double clicking start trackinf or speed estimation(Sometimes it say VSCode is not answering, just click wait in this scenario). Close thos with q.
+Here you can add calibrations(currently only video files(click 2 point, width of lane, and press enter), after that lane detecton, left click for point in lane(1 line for lane(can conist of many points), right click=newlane, z = remove last point, esc=finish)) or delete them. Then by double clicking start trackinf or speed estimation(Sometimes it say VSCode is not answering, just click wait in this scenario). Close thos with q.
 
 Problems: If Window is not movable, use "QT_QPA_PLATFORM=xcb python init.py" -> Linux Problem with this Library
 
