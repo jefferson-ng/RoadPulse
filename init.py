@@ -140,6 +140,9 @@ class CameraCalibrationUI(QMainWindow):
         
         import calibration
         calibration.main(camera_name, video_path)
+
+        import lane_detection
+        lane_detection.annotate_lanes(camera_name, video_path)
         
         # Refresh UI
         self.load_calibrations()

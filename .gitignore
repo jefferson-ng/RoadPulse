@@ -17,6 +17,7 @@ venv.bak/
 dist/
 build/
 
+
 # Jupyter Notebook checkpoints
 .ipynb_checkpoints
 
@@ -26,6 +27,7 @@ build/
 # Calibration and output files
 calibrations/
 *.json
+lane_data/
 
 # VSCode settings
 .vscode/
@@ -34,8 +36,11 @@ calibrations/
 .DS_Store
 Thumbs.db
 
-# Yolo model files
+# YOLO Models files 
 yolo*
 
-# Processed images files
-*.jpg
+# Processed data files
+*.jpg 
+*.png
+*.mp4
+*.avi
