@@ -1,0 +1,11 @@
+Problems with the current tracking approach : 
+- Tight coupling : Video capture, tracking logic, and display are kinda all mixed together
+- Hard to reuse 
+- Difficult to objectively test 
+- Difficult to integrate with the UI 
+- Only considers cars 
+
+What I'm working on right now : 
+- Implementing vehicle tracking system addressing all the issues of the current one 
+- Updating the speedestimation component for better integration with the quality enhancement system. 
+- Organizing the overall system into one and a single class while preserving its modularity
