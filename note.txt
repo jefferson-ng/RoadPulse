@@ -9,3 +9,29 @@ What I'm working on right now :
 - Implementing vehicle tracking system addressing all the issues of the current one 
 - Updating the speedestimation component for better integration with the quality enhancement system. 
 - Organizing the overall system into one and a single class while preserving its modularity
+
+Common pitfalls : 
+- A larger , more recent model doesn't necessarily mean better performance . 
+- logging tracked vehicles by id doesn't eliminate the risk of double counting '_update_tracking_state()'
+
+Using bytetrack : 
+📊 Final Statistics:
+   Total vehicles: 173
+   Cars: 124
+   Motorcycles: 0
+   Buss: 0
+   Trucks: 49
+   Frames processed: 1000
+
+🎯 Demo completed! Detected 173 vehicles total.
+
+Using botsort : 
+📊 Final Statistics:
+   Total vehicles: 163
+   Cars: 117
+   Motorcycles: 0
+   Buss: 0
+   Trucks: 46
+   Frames processed: 1000
+
+🎯 Demo completed! Detected 163 vehicles total.
