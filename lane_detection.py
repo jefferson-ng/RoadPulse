@@ -2,76 +2,97 @@ import cv2
 import json
 import numpy as np
 import os
+from ultralytics import YOLO
 
-# Globals
-lanes = [[]]
-current_lane = 0
-drawing = False
+class LaneDetector:
+    """A class to detect/annotate lanes and give the user the option to choose which ones to use"""
 
-def click_event(event, x, y, flags, param):
-    global lanes, current_lane, drawing
-    if event == cv2.EVENT_LBUTTONDOWN:
-        lanes[current_lane].append((x, y))
-        drawing = True
-    elif event == cv2.EVENT_RBUTTONDOWN:
-        lanes.append([])
-        current_lane += 1
-        drawing = False
+    def __init__(self):
+        # Self trained model
+        self.model = YOLO('models/lane_model_v1.pt')
 
-def annotate_lanes(camera_name, video_path):
-    global lanes, current_lane, drawing
-    lanes = [[]]
-    current_lane = 0
-    drawing = False
+    def get_frame(self, video_path):
+        """ 
+        Read the first frame of the given video stream.
 
-    # Fix for Linux GUI issues
-    os.environ["QT_QPA_PLATFORM"] = "xcb"
+        Args:
+            video_path: Video path / Stream URL of wanted video
 
-    # Load image
-    stream = cv2.VideoCapture(video_path)
-    if not stream.isOpened():
-        raise FileNotFoundError(f"Could not open video stream: {video_path}")
-    ret, frame = stream.read()
-    stream.release()
-    if frame is None:
-        raise FileNotFoundError(f"Could not read image from {video_path}")
+        Returns: 
+            frame: First frame of video or None when no stream is found     
+        
+        """
+        cap = cv2.VideoCapture(video_path)
+        ret, frame = cap.read()
+        if not ret:
+            print('Stream could not be opened')
+            return None
+        return frame
+    
+    def annotate_lanes(self, camera_name, video_path):
+        """
+        Detects and annotates lanes using a self-trained model.
+        Displays the detected lanes on the frame and allows the user to select which ones to save.
+        Selected lanes are then saved in JSON format.
 
-    clone = frame.copy()
-    cv2.namedWindow("Lane Annotation Tool")
-    cv2.setMouseCallback("Lane Annotation Tool", click_event)
+        Args:
+            camera_name: Name of video stream given by user, needed for saving and later getting the data
+            video_path: Video path / Stream URL of wanted video
+        
+        Returns:
+            None
+        """
+        frame = self.get_frame(video_path)
+        if frame is None:
+            return
+        
+        # Detect lanes
+        results = self.model(frame, verbose=False)
 
-    while True:
-        temp = clone.copy()
-        for lane in lanes:
-            if len(lane) >= 2:
-                cv2.polylines(temp, [np.array(lane, dtype=np.int32)], isClosed=False, color=(0, 255, 0), thickness=2)
-            for point in lane:
-                cv2.circle(temp, point, 5, (0, 0, 255), -1)
+        # Extract lanes (polygons) from results of the model
+        polygons = []
+        if results and results[0].masks and results[0].masks.xy is not None:
+            polygons = [poly.astype(np.int32) for poly in results[0].masks.xy]
+        
+        selected = [False] * len(polygons)
+        window_name = 'Select Lanes(Click to Toggle, ESC to finish)'
 
-        cv2.imshow("Lane Annotation Tool", temp)
-        key = cv2.waitKey(1)
+        # Handle Mousclick
+        def click_event(event, x, y, flags, param):
+            if event == cv2.EVENT_LBUTTONDOWN:
+                for i, poly in enumerate(polygons):
+                    if cv2.pointPolygonTest(poly, (x, y), False) >= 0:
+                        selected[i] = not selected[i]
 
-        if key == 27:  # ESC
-            break
-        elif key == ord('z'):  # Undo
-            if lanes[current_lane]:
-                lanes[current_lane].pop()
+        cv2.namedWindow(window_name)
+        cv2.setMouseCallback(window_name, click_event)
 
-    cv2.destroyAllWindows()
+        # Show selected lanes and allow user to select them
+        # Selected lanes are filled; unselected lanes are outlined
+        while True:
+            display = frame.copy()
+            for i, poly in enumerate(polygons):
+                color = (0, 255, 0)
+                if selected[i]:
+                    cv2.fillPoly(display, [poly], color)
+                else:
+                    cv2.polylines(display, [poly], isClosed=True, color=color, thickness=2)
+            cv2.imshow(window_name, display)
+            key = cv2.waitKey(20) & 0xFF
+            if key == 27:
+                break
+        cv2.destroyAllWindows()
 
-    # Save to JSON
-    os.makedirs("lane_data", exist_ok=True)
-    output_path = os.path.join("lane_data", f"lanedata_{camera_name}.json")
-
-    lane_data = {
-        "camera_name": camera_name,
-        "lanes": [[list(p) for p in lane] for lane in lanes if lane]
-    }
-
-    with open(output_path, "w") as f:
-        json.dump(lane_data, f, indent=2)
-
-    print(f"✅ Lane data saved to: {output_path}")
-
-# Example usage:
-# annotate_lanes("Camera_1", "200.png")
+        # Save selected Polygons
+        saved_lanes = [polygons[i].tolist() for i, sel in enumerate(selected) if sel]
+        os.makedirs("cameras", exist_ok=True)
+        output_path = f"cameras/{os.path.basename(camera_name)}_data.json"
+        output_data = {
+            "camera_name": camera_name,
+            "video_path": video_path,
+            "lanes": saved_lanes
+        }
+        with open(output_path, "w") as f:
+            json.dump(output_data, f, indent=2)
+        print(f"Saved {len(saved_lanes)} lanes to {output_path}")
+            

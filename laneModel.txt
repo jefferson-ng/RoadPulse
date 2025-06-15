@@ -1,0 +1,17 @@
+Here i save current results of the lane detection model:
+
+Lane Model V1:
+Box Precision: 0.899
+Box Recall: 0.694
+Box mAP@50: 0.808
+Box mAP@50–95: 0.726
+
+Mask Precision: 0.876
+Mask Recall: 0.675
+Mask mAP@50: 0.781
+Mask mAP@50–95: 0.575
+
+Note that this is done with a broader dataset, for fine tuning im still in the works of 
+creating a custom dataset only for Highways with different camera angles. 
+
+Dataset used: https://universe.roboflow.com/demarcationbased-road-lane-segmentation/road-lane-instance-segmentation

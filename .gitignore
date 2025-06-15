@@ -39,9 +39,11 @@ Thumbs.db
 
 # YOLO Models files 
 yolo*
+lane_model_v1.pt
 
 # Processed data files
 *.jpg 
 *.mp4
 *.avi
 archive/*
+cameras/
