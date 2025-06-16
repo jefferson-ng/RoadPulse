@@ -8,7 +8,8 @@ import os
 import glob
 
 from lane_detection import LaneDetector
-from speedDetection import SpeedDetector
+from speed_estimator import SpeedEstimator
+
 
 class CameraCalibrationUI(QMainWindow):
     def __init__(self):
@@ -108,8 +109,8 @@ class CameraCalibrationUI(QMainWindow):
             import vehicle_tracking
             vehicle_tracking.run_tracking_on_video(camera['video_path'])
         elif mode == "speed":
-            speedTracker = SpeedDetector()
-            speedTracker.run_speed_estimation(camera['camera_name'], camera['video_path'])
+            speedEstimator = SpeedEstimator()
+            speedEstimator.run_speed_estimation(camera['camera_name'], camera['video_path'], camera['roi'])
 
     def calibrate_new_camera(self):
         video_path, ok = QInputDialog.getText(self, "Video Path", "Enter a video stream path:")

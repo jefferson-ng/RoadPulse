@@ -109,7 +109,7 @@ class VehicleTracker:
     - Frames from UI applications
     """
 
-    def __init__(self, model_path: str = "yolo11n.pt", confidence_threshold: float = 0.6):
+    def __init__(self, model_path: str = "models/yolo11n.pt", confidence_threshold: float = 0.6):
         """
         Initialize the vehicle tracker with model and parameters.
 
@@ -373,7 +373,7 @@ class VehicleTracker:
 # =========================================
 
 def track_vehicles_in_single_frame(frame: np.ndarray,
-                                   model_path: str = "yolo11n.pt",
+                                   model_path: str = "models/yolo11n.pt",
                                    confidence_threshold: float = 0.3) -> Dict[str, Any]:
     """
     Convenience function to track vehicles in a single frame.
@@ -394,7 +394,7 @@ def track_vehicles_in_single_frame(frame: np.ndarray,
 
 
 def run_tracking_on_video(video_path: str,
-                          model_path: str = "yolo11n.pt",
+                          model_path: str = "models/yolo11n.pt",
                           display_results: bool = True,
                           max_frames: Optional[int] = None) -> VehicleTracker:
     """
@@ -579,7 +579,7 @@ if __name__ == "__main__":
         # Run tracking on video with visualization
         tracker = run_tracking_on_video(
             video_path=video_path,
-            model_path="yolo11n.pt",
+            model_path="models/yolo11n.pt",
             display_results=True,
             max_frames=1000  # Process first 100 frames for demo
         )

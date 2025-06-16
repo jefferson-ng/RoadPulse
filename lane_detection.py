@@ -5,7 +5,7 @@ import os
 from ultralytics import YOLO
 
 class LaneDetector:
-    """A class to detect/annotate lanes and give the user the option to choose which ones to use"""
+    """A class to detect/annotate lanes and give the user the option to choose which ones to use."""
 
     def __init__(self):
         # Self trained model
@@ -14,13 +14,7 @@ class LaneDetector:
     def get_frame(self, video_path):
         """ 
         Read the first frame of the given video stream.
-
-        Args:
-            video_path: Video path / Stream URL of wanted video
-
-        Returns: 
-            frame: First frame of video or None when no stream is found     
-        
+        Returns the frame, or None if loading fails.
         """
         cap = cv2.VideoCapture(video_path)
         ret, frame = cap.read()
@@ -33,14 +27,7 @@ class LaneDetector:
         """
         Detects and annotates lanes using a self-trained model.
         Displays the detected lanes on the frame and allows the user to select which ones to save.
-        Selected lanes are then saved in JSON format.
-
-        Args:
-            camera_name: Name of video stream given by user, needed for saving and later getting the data
-            video_path: Video path / Stream URL of wanted video
-        
-        Returns:
-            None
+        After selection, the user can draw an ROI (4 points), which is also saved in JSON.
         """
         frame = self.get_frame(video_path)
         if frame is None:
@@ -55,9 +42,9 @@ class LaneDetector:
             polygons = [poly.astype(np.int32) for poly in results[0].masks.xy]
         
         selected = [False] * len(polygons)
-        window_name = 'Select Lanes(Click to Toggle, ESC to finish)'
+        window_name = 'Select Lanes (Click to Toggle, ESC to finish)'
 
-        # Handle Mousclick
+        # Mouse click handler for lane selection
         def click_event(event, x, y, flags, param):
             if event == cv2.EVENT_LBUTTONDOWN:
                 for i, poly in enumerate(polygons):
@@ -68,7 +55,6 @@ class LaneDetector:
         cv2.setMouseCallback(window_name, click_event)
 
         # Show selected lanes and allow user to select them
-        # Selected lanes are filled; unselected lanes are outlined
         while True:
             display = frame.copy()
             for i, poly in enumerate(polygons):
@@ -83,16 +69,46 @@ class LaneDetector:
                 break
         cv2.destroyAllWindows()
 
-        # Save selected Polygons
+        # Let user define ROI after lanes have been selected
+        roi_points = []
+        roi_window = "Draw ROI (4 clicks)"
+        roi_frame = frame.copy()
+        def roi_click(event, x, y, flags, param):
+            if event == cv2.EVENT_LBUTTONDOWN and len(roi_points) < 4:
+                roi_points.append([int(x), int(y)])
+
+        cv2.namedWindow(roi_window)
+        cv2.setMouseCallback(roi_window, roi_click)
+        while len(roi_points) < 4:
+            temp = roi_frame.copy()
+            # Draw lines and circles for feedback
+            for idx, pt in enumerate(roi_points):
+                cv2.circle(temp, tuple(pt), 5, (0,0,255), -1)
+                if idx > 0:
+                    cv2.line(temp, tuple(roi_points[idx-1]), tuple(pt), (255,0,0), 2)
+            # Optionally close the ROI for visualization
+            if len(roi_points) == 4:
+                cv2.line(temp, tuple(roi_points[3]), tuple(roi_points[0]), (255,0,0), 2)
+            cv2.imshow(roi_window, temp)
+            if cv2.waitKey(20) & 0xFF == 27:
+                break
+        cv2.destroyWindow(roi_window)
+
+        if len(roi_points) != 4:
+            print("ROI was not properly selected.")
+            return
+
+        # Save selected Polygons and ROI
         saved_lanes = [polygons[i].tolist() for i, sel in enumerate(selected) if sel]
         os.makedirs("cameras", exist_ok=True)
         output_path = f"cameras/{os.path.basename(camera_name)}_data.json"
         output_data = {
             "camera_name": camera_name,
             "video_path": video_path,
-            "lanes": saved_lanes
+            "lanes": saved_lanes,
+            "roi": roi_points
         }
         with open(output_path, "w") as f:
             json.dump(output_data, f, indent=2)
-        print(f"Saved {len(saved_lanes)} lanes to {output_path}")
-            
+        print(f"Saved {len(saved_lanes)} lanes and ROI to {output_path}")
+
