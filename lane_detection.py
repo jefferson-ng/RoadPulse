@@ -9,7 +9,7 @@ class LaneDetector:
 
     def __init__(self):
         # Self trained model
-        self.model = YOLO('models/lane_model_v1.pt')
+        self.model = YOLO('models/lane_model_v2.pt')
 
     def get_frame(self, video_path):
         """ 
