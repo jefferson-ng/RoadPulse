@@ -9,6 +9,7 @@ import glob
 
 from lane_detection import LaneDetector
 from speed_estimator import SpeedEstimator
+from manual_lane_detction import ManualLaneDetector
 
 
 class CameraCalibrationUI(QMainWindow):
@@ -121,8 +122,21 @@ class CameraCalibrationUI(QMainWindow):
         if not ok or not camera_name:
             return
 
-        detector = LaneDetector()
-        detector.annotate_lanes(camera_name, video_path)
+        method, ok = QInputDialog.getItem(
+            self, "Lane Detection Method",
+            "Select lane detection method:",
+            ["manual", "automatic"],
+            editable=False
+        )
+        if not ok:
+            return
+
+        if method == "manual":
+            detector = ManualLaneDetector()
+            detector.annotate(camera_name, video_path)
+        else:
+            detector = LaneDetector()
+            detector.annotate_lanes(camera_name, video_path)
 
         self.load_camera_data()
         self.update_camera_list()

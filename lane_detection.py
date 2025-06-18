@@ -105,8 +105,9 @@ class LaneDetector:
         output_data = {
             "camera_name": camera_name,
             "video_path": video_path,
+            "roi": roi_points,
+            "method": "automatic",
             "lanes": saved_lanes,
-            "roi": roi_points
         }
         with open(output_path, "w") as f:
             json.dump(output_data, f, indent=2)
