@@ -4,6 +4,8 @@ import numpy as np
 import os
 
 class ManualLaneDetector:
+    """ A class to allow the user to mark lanes themselves """
+    
     def __init__(self):
         self.lanes = [[]]
         self.current_lane = 0
@@ -11,6 +13,15 @@ class ManualLaneDetector:
         self.roi = []
 
     def click_event(self, event, x, y, flags, param):
+        """ 
+        Method to handle left/right mouseclicks 
+        
+        Args:
+            event: Type of event.
+            x, y: x and y coodrinates of event on image.
+            flags: 
+            param: 
+        """
         if event == cv2.EVENT_LBUTTONDOWN:
             self.lanes[self.current_lane].append((x, y))
             self.drawing = True
@@ -20,12 +31,18 @@ class ManualLaneDetector:
             self.drawing = False
 
     def annotate(self, camera_name, video_path):
+        """ 
+        This method annotates takes the first rame of a stream and lets the user annotate the frame 
+        
+        Args:
+            camera_name = Name of camera given by user
+            video_path = Link of stream/video of camera
+        """
         self.lanes = [[]]
         self.current_lane = 0
         self.drawing = False
 
-        os.environ["QT_QPA_PLATFORM"] = "xcb"
-
+        # Get first frame, handle errors
         cap = cv2.VideoCapture(video_path)
         if not cap.isOpened():
             raise FileNotFoundError(f"Could not open video stream: {video_path}")
@@ -38,6 +55,7 @@ class ManualLaneDetector:
         cv2.namedWindow("Manual Lane Annotation")
         cv2.setMouseCallback("Manual Lane Annotation", self.click_event)
 
+        # Loop to mark lanes
         while True:
             temp = clone.copy()
             for lane in self.lanes:
@@ -55,16 +73,20 @@ class ManualLaneDetector:
 
         cv2.destroyAllWindows()
         
-                        # Let user define ROI after lanes have been selected
+        # Selection of roi points
         roi_points = []
         roi_window = "Draw ROI (4 clicks)"
         roi_frame = frame.copy()
+        
+        # Handle click event on image
         def roi_click(event, x, y, flags, param):
             if event == cv2.EVENT_LBUTTONDOWN and len(roi_points) < 4:
                 roi_points.append([int(x), int(y)])
 
         cv2.namedWindow(roi_window)
         cv2.setMouseCallback(roi_window, roi_click)
+        
+        # Loop for roi point selection
         while len(roi_points) < 4:
             temp = roi_frame.copy()
             # Draw lines and circles for feedback
