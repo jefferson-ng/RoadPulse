@@ -374,7 +374,7 @@ class VehicleTracker:
 
 def track_vehicles_in_single_frame(frame: np.ndarray,
                                    model_path: str = "models/yolo11n.pt",
-                                   confidence_threshold: float = 0.3) -> Dict[str, Any]:
+                                   confidence_threshold: float = 0.6) -> Dict[str, Any]:
     """
     Convenience function to track vehicles in a single frame.
 

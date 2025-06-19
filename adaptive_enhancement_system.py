@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 from ultralytics import YOLO
-from typing import Dict, Tuple, List, Optional
+from typing import Dict, Tuple, List, Optional, Any
 from dataclasses import dataclass
 from enum import Enum
 
@@ -235,7 +235,7 @@ class AdaptiveController:
     Implements the iterative enhancement strategy with performance tracking.
     """
 
-    def __init__(self, model_path: str = "yolo11s.pt"):
+    def __init__(self, model_path: str = "models/yolo11s.pt"):
         self.quality_analyzer = QualityAnalyzer()
         self.enhancement_manager = EnhancementManager()
         self.performance_evaluator = PerformanceEvaluator()
@@ -337,6 +337,61 @@ class AdaptiveController:
                 issues[worst_problem].detected = False
 
         return best_frame, processing_info
+
+    def process_frame_lightweight(self, frame: np.ndarray) -> Tuple[np.ndarray, Dict[str, Any]]:
+        """
+        Lightweight frame enhancement without YOLO validation.
+
+        Analyzes frame quality and applies targeted enhancements iteratively.
+        Re-analyzes after each step and stops early when no problems remain.
+
+        Args:
+            frame: Input image frame (BGR format)
+
+        Returns:
+            Tuple of (enhanced_frame, debug_info) where debug_info contains:
+            - problems_detected: List of initially detected issues
+            - enhancements_applied: List of actually applied enhancements  
+            - enhancement_attempts: Number of enhancement steps taken
+        """
+
+        current_frame = frame.copy()
+        debug_info = {
+            'problems_detected': [],
+            'enhancements_applied': [],
+            'enhancement_attempts': 0
+        }
+
+        # Initial quality analysis
+        initial_issues = self.quality_analyzer.analyze_frame(current_frame)
+        debug_info['problems_detected'] = [
+            issue.problem_type.name
+            for issue in initial_issues.values()
+            if issue.detected
+        ]
+
+        # Iterative enhancement loop (max 3 attempts)
+        for attempt in range(self.max_enhancement_steps):
+            # Re-analyze current frame quality
+            current_issues = self.quality_analyzer.analyze_frame(current_frame)
+            worst_problem = self.quality_analyzer.get_worst_problem(
+                current_issues)
+
+            # Stop if no problems remain
+            if worst_problem is None:
+                break
+
+            # Apply enhancement for the worst problem
+            enhanced_frame = self.enhancement_manager.apply_enhancement(
+                current_frame, worst_problem
+            )
+            current_frame = enhanced_frame
+
+            # Track what we applied
+            debug_info['enhancements_applied'].append(worst_problem.name)
+            debug_info['enhancement_attempts'] += 1
+
+        return current_frame, debug_info
 
     def _run_detection(self, frame: np.ndarray):
         """Run YOLO detection on a frame"""

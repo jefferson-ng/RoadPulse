@@ -6,19 +6,20 @@ import numpy as np
 from collections import deque
 import statistics
 
+
 class SpeedEstimator:
     """ This class measures the speed of a moving object within the given Region of interest. """
 
     def __init__(self):
         self.cameras_dir = "cameras"
         self.vehicleTracker = VehicleTracker()
-        #Fixed Lane width
+        # Fixed Lane width
         self.lane_width = 3.66
 
     def load_lane_polygons(self, camera_name):
         """ 
         This method extracts lane measurements from the saved JSON file
-        
+
         Parameters:
             camera_name: Name of the camera given by user
 
@@ -40,7 +41,7 @@ class SpeedEstimator:
 
         Returns:
             Id of one of the lanes or None      
-        
+
         """
         for idx, poly in enumerate(polygons):
             poly_np = np.array(poly, dtype=np.int32)
@@ -62,11 +63,11 @@ class SpeedEstimator:
         """
         roi_np = np.array(roi_polygon, dtype=np.int32)
         return cv2.pointPolygonTest(roi_np, point, False) >= 0
-    
+
     def draw_detections(self, frame, detections):
         """ 
-        This method drwas the detection boxes and wanted values into the frame 
-        
+        This method draws the detection boxes and wanted values into the frame 
+
         Args:
             frame: The frame as an np.array
             detections: Result from the Detection Model
@@ -84,7 +85,8 @@ class SpeedEstimator:
             if speed is not None:
                 label += f" | {speed:.1f} km/h"
             cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
-            cv2.putText(frame, label, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+            cv2.putText(frame, label, (x1, y1 - 10),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
         return frame
 
     def run_speed_estimation(self, camera_name, video_path, roi, history_interval=10):
@@ -102,24 +104,26 @@ class SpeedEstimator:
         if not cap.isOpened():
             print("Stream could not be opened.")
             return
-        w, h, fps = (int(cap.get(x)) for x in (cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT, cv2.CAP_PROP_FPS))
-        
+        w, h, fps = (int(cap.get(x)) for x in (
+            cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT, cv2.CAP_PROP_FPS))
+
         # o get right video speed
         delay = int(1000 / fps)
 
         lane_polygons = self.load_lane_polygons(camera_name)
         num_lanes = len(lane_polygons)
         total_width = num_lanes * self.lane_width
-        
+
         # Mapping image points to real world map
         world_points = np.array([
-            [0, 0], 
-            [total_width, 0], 
-            [total_width, 10],   
+            [0, 0],
+            [total_width, 0],
+            [total_width, 10],
             [0, 10]
         ], dtype=np.float32)
-        H, _ = cv2.findHomography(np.array(roi, dtype=np.float32), world_points)
-        
+        H, _ = cv2.findHomography(
+            np.array(roi, dtype=np.float32), world_points)
+
         # Method to convert point to real world map
         def pixel_to_world(pt, H):
             px = np.array([[pt[0], pt[1], 1]], dtype=np.float32).T
@@ -135,7 +139,7 @@ class SpeedEstimator:
         while cap.isOpened():
             ret, frame = cap.read()
             if not ret:
-                print('Stream ended.') 
+                print('Stream ended.')
                 break
 
             # Implemented Tracker class
@@ -153,7 +157,8 @@ class SpeedEstimator:
                 # Measure Speed if inside ROI
                 if self.is_in_roi(center, roi):
                     if track_id is not None:
-                        history = position_history.setdefault(track_id, deque(maxlen=history_interval + 1))
+                        history = position_history.setdefault(
+                            track_id, deque(maxlen=history_interval + 1))
                         history.append((world_center, frame_num))
 
                         if len(history) > 1:
@@ -165,14 +170,16 @@ class SpeedEstimator:
                                 dist = np.sqrt(dx**2 + dy**2)
                                 speed = dist / dt
                                 speed_kmh = speed * 3.6
-                                speeds = speed_history.setdefault(track_id, deque(maxlen=history_interval))
+                                speeds = speed_history.setdefault(
+                                    track_id, deque(maxlen=history_interval))
                                 speeds.append(speed_kmh)
 
                                 # Prevent Outliers to take greate affect
                                 if len(speeds) > 4:
-                                    det['speed_kmh'] = statistics.median(speeds)
+                                    det['speed_kmh'] = statistics.median(
+                                        speeds)
                                 else:
-                                    det['speed_kmh'] = None    
+                                    det['speed_kmh'] = None
                             else:
                                 det['speed_kmh'] = None
                         else:
@@ -181,11 +188,14 @@ class SpeedEstimator:
                     det['speed_kmh'] = None  # Not in ROI
 
             # Cleanup old IDs
-            position_history = {tid: v for tid, v in position_history.items() if tid in current_ids}
-            speed_history = {tid: v for tid, v in speed_history.items() if tid in current_ids}
+            position_history = {
+                tid: v for tid, v in position_history.items() if tid in current_ids}
+            speed_history = {tid: v for tid,
+                             v in speed_history.items() if tid in current_ids}
 
             vis_frame = frame.copy()
-            vis_frame = self.draw_detections(vis_frame, results['current_detections'])
+            vis_frame = self.draw_detections(
+                vis_frame, results['current_detections'])
             cv2.imshow("Lane & Detection Visualization", vis_frame)
 
             if cv2.waitKey(delay) & 0xFF == ord("q"):
