@@ -10,13 +10,21 @@ it is possible to calculate the speed of a crossing car.
 
 **Key Methods**:
 
--`run_speed_estimation(self, camera_name, video_path, roi, history_interval=10)`: Calculates speed of tracked objectsa and visualizes it
+-`run_speed_estimation_on_video(self, history_interval=10)`: Calculates speed of tracked objects and visualizes it
+-`def estimate_speed(self, results, history_interval=10, fps=30):` Estimates speed of tracked objects and returns them 
 
 **Usage Example**:
 
 ```python
-speedEstimator = SpeedEstimator()
-speedEstimator.run_speed_estimation(camera['camera_name'], camera['video_path'], camera['roi'])
+speedEstimator = SpeedEstimator(camera_name)
+speedEstimator.run_speed_estimation_on_video()
+```
+
+```python
+speedEstimator = SpeedEstimator(camera_name)
+vehicleTracker = VehicleTracker()
+result = vehicleTracker.track_vehicles_in_frame(frame)
+speedEstimator.speed_estimation(result)
 ```
 
 ## Workflow

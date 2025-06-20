@@ -11,7 +11,16 @@ Mask Recall: 0.675
 Mask mAP@50: 0.781
 Mask mAP@50–95: 0.575
 
+Lane Model v2:
+
+
 Note that this is done with a broader dataset, for fine tuning im still in the works of 
 creating a custom dataset only for Highways with different camera angles. 
 
-Dataset used: https://universe.roboflow.com/demarcationbased-road-lane-segmentation/road-lane-instance-segmentation
+Dataset used: 
+    V1:
+    https://universe.roboflow.com/demarcationbased-road-lane-segmentation/road-lane-instance-segmentation
+    Good for dataset, not so good results in highway cctv footage.
+    V2:
+    https://universe.roboflow.com/demarcationbased-road-lane-segmentation/road-lane-instance-segmentation
+    Own dataset, ~300 Images of cctv footage, better results in wanted field, but can still be improved.
