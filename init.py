@@ -22,6 +22,7 @@ class CameraCalibrationUI(QMainWindow):
         self.script_dir = os.path.dirname(os.path.abspath(__file__))
         self.cameras_dir = os.path.join(self.script_dir, "cameras")
         os.makedirs(self.cameras_dir, exist_ok=True)
+        os.makedirs("speeds", exist_ok=True)
 
         # Camera data
         self.cameras = []
@@ -111,7 +112,7 @@ class CameraCalibrationUI(QMainWindow):
             vehicle_tracking.run_tracking_on_video(camera['video_path'])
         elif mode == "speed":
             speedEstimator = SpeedEstimator(camera["camera_name"])
-            speedEstimator.run_whole_speed_estimation()
+            speedEstimator.run_speed_estimation_on_video()
 
     def calibrate_new_camera(self):
         video_path, ok = QInputDialog.getText(self, "Video Path", "Enter a video stream path:")

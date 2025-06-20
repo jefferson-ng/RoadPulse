@@ -5,6 +5,8 @@ import os
 import numpy as np
 from collections import deque
 import statistics
+import csv
+import re
 
 class SpeedEstimator:
     """ This class measures the speed of a moving object within the given Region of interest. """
@@ -12,9 +14,6 @@ class SpeedEstimator:
     def __init__(self, camera_name):
         """
         Initializes the SpeedEstimator with camera_name and gets all other needed informations.
-        
-        Parameters:
-            camera_name: The name of the camera to use for speed estimation.
         """
         self.cameras_dir = "cameras"
         self.vehicleTracker = VehicleTracker()
@@ -46,14 +45,18 @@ class SpeedEstimator:
         )
 
         # History-Objekte als Attribute
-        self.position_history = {}
-        self.speed_history = {}
+        self.position_history = {}  # Dict[track_id] = deque((world_center, frame_num), ...)
+        self.speed_history = {}     # Dict[track_id] = deque(speed_kmh, ...)
+        self.lane_history = {}      # Dict[track_id] = zuletzt erkannte Lane (Index)
+        self.type_history = {}      # Dict[track_id] = zuletzt erkannter Typ (z.B. "car", "truck")
         self.frame_num = 0
 
     def reset_history(self):
-        """ Resets the position and speed history. """
+        """ Resets the position, speed, lane and type history as well as the frame counter. """
         self.position_history = {}
         self.speed_history = {}
+        self.lane_history = {}
+        self.type_history = {}
         self.frame_num = 0
 
     def get_lane_for_point(self, point):
@@ -70,7 +73,10 @@ class SpeedEstimator:
         return cv2.pointPolygonTest(roi_np, point, False) >= 0
 
     def draw_detections(self, frame, detections):
-        """ Draws bounding boxes and labels on the frame for detected vehicles. """
+        """
+        Draws bounding boxes and labels on the frame for detected vehicles.
+        Adds class (type), lane index and optionally the speed (if estimated).
+        """
         for det in detections:
             x1, y1, x2, y2 = det['bbox']
             class_name = det['type']
@@ -79,20 +85,25 @@ class SpeedEstimator:
             label = f"{class_name} | Lane: {lane_idx}"
             speed = det.get('speed_kmh', None)
             if speed is not None:
-                label += f" | {speed:.1f} km/h"
+                label += f" | {int(round(speed))} km/h"
             cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
             cv2.putText(frame, label, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
         return frame
 
     def pixel_to_world(self, pt):
-        """ Converts a pixel coordinate to a world coordinate using the homography matrix. """
+        """
+        Converts a pixel coordinate to a world coordinate using the homography matrix.
+        """
         px = np.array([[pt[0], pt[1], 1]], dtype=np.float32).T
         wx = self.homography @ px
         wx = wx / wx[2]
         return wx[0:2].flatten()
     
     def run_speed_estimation_on_video(self, history_interval=10):
-        """ Runs the speed estimation on the entire video stream. """
+        """
+        Runs the speed estimation on the entire video stream. 
+        Press 'q' to end and trigger CSV saving for the run.
+        """
         cap = cv2.VideoCapture(self.video_path)
         if not cap.isOpened():
             print("Stream could not be opened.")
@@ -107,7 +118,8 @@ class SpeedEstimator:
                 break
 
             results = self.vehicleTracker.track_vehicles_in_frame(frame)
-            current_ids = set()
+            # print(results)  # Optional: Debug output
+
             for det in results['current_detections']:
                 x1, y1, x2, y2 = det['bbox']
                 bottom_center = ((x1 + x2) // 2, y2)
@@ -117,7 +129,12 @@ class SpeedEstimator:
                 world_center = self.pixel_to_world(bottom_center)
                 det['world_center'] = world_center
                 track_id = det.get('id', None)
-                current_ids.add(track_id)
+                vehicle_type = det.get('type', None)
+
+                # Update lane and type history for each vehicle ID
+                if track_id is not None:
+                    self.lane_history[track_id] = lane_idx
+                    self.type_history[track_id] = vehicle_type
 
                 if self.is_in_roi(bottom_center):
                     if track_id is not None:
@@ -136,8 +153,9 @@ class SpeedEstimator:
                                 speeds = self.speed_history.setdefault(track_id, deque(maxlen=history_interval))
                                 speeds.append(speed_kmh)
 
+                                # Only output speed if we have enough values for a robust estimate
                                 if len(speeds) > 4:
-                                    det['speed_kmh'] = statistics.median(speeds)
+                                    det['speed_kmh'] = int(round(statistics.median(speeds)))
                                 else:
                                     det['speed_kmh'] = None    
                             else:
@@ -147,15 +165,14 @@ class SpeedEstimator:
                 else:
                     det['speed_kmh'] = None
 
-            # Nur aktuelle IDs behalten
-            self.position_history = {tid: v for tid, v in self.position_history.items() if tid in current_ids}
-            self.speed_history = {tid: v for tid, v in self.speed_history.items() if tid in current_ids}
-
             vis_frame = frame.copy()
             vis_frame = self.draw_detections(vis_frame, results['current_detections'])
             cv2.imshow("Lane & Detection Visualization", vis_frame)
 
+            # Save & reset on 'q'
             if cv2.waitKey(delay) & 0xFF == ord("q"):
+                self.save_final_speeds()
+                self.reset_history()
                 break
 
             self.frame_num += 1
@@ -167,17 +184,10 @@ class SpeedEstimator:
         """
         Estimates speed for a single frame based on the detection results.
 
-        Parameters:
-            results: detection results (must contain 'current_detections'), result of VehicleTracker.track_vehicles_in_frame
-            history_interval: how many frames back to compare
-            fps: frames per second for dt
-
         Returns:
             List of Tuples(id, speed_kmh) for vehicles where speed could be reliably estimated.
-            Empty list if vehicle speed was not reliably estimated.(History too short, no detections in ROI, etc.)
         """
         output = []
-        current_ids = set()
         for det in results['current_detections']:
             x1, y1, x2, y2 = det['bbox']
             bottom_center = ((x1 + x2) // 2, y2)
@@ -186,7 +196,12 @@ class SpeedEstimator:
             world_center = self.pixel_to_world(bottom_center)
             det['world_center'] = world_center
             track_id = det.get('id', None)
-            current_ids.add(track_id)
+            vehicle_type = det.get('type', None)
+
+            # Update lane and type history for each vehicle ID
+            if track_id is not None:
+                self.lane_history[track_id] = lane_idx
+                self.type_history[track_id] = vehicle_type
 
             if self.is_in_roi(bottom_center):
                 if track_id is not None:
@@ -206,12 +221,39 @@ class SpeedEstimator:
                             speeds.append(speed_kmh)
 
                             if len(speeds) > 4:
-                                median_speed = statistics.median(speeds)
+                                median_speed = int(round(statistics.median(speeds)))
                                 output.append((track_id, median_speed))
-                        # Sonst: kein gültiger speed
-        # Remove history for cars not present anymore (optional in single-frame mode)
-        self.position_history = {tid: v for tid, v in self.position_history.items() if tid in current_ids}
-        self.speed_history = {tid: v for tid, v in self.speed_history.items() if tid in current_ids}
         self.frame_num += 1
         return output
+
+    def save_final_speeds(self, base_dir="speeds"):
+        """
+        Speichert pro Fahrzeug den Median-Speed (ganzzahlig, gerundet), die zuletzt erkannte Lane 
+        und den zuletzt erkannten Fahrzeugtyp als CSV.
+        Die Datei wird als speeds/<camera_name>/runX.csv abgelegt.
+        Dabei enthält die Datei folgende Spalten:
+        - id: Fahrzeug-ID   
+        - type: Fahrzeugtyp (z.B. "car", "truck")
+        - lane: zuletzt erkannte Lane (Index)
+        - median_speed: Median-Geschwindigkeit in km/h (ganzzahlig, gerundet)
+        """
+        cam_dir = os.path.join(base_dir, self.camera_name)
+        os.makedirs(cam_dir, exist_ok=True)
+
+        # Finde nächste freie runX.csv-Datei
+        existing = [f for f in os.listdir(cam_dir) if re.match(r'run\d+\.csv', f)]
+        numbers = [int(re.findall(r'run(\d+)\.csv', f)[0]) for f in existing]
+        next_run = 1 if not numbers else max(numbers) + 1
+        filename = os.path.join(cam_dir, f"run{next_run}.csv")
+        # Schreibe die Daten in die CSV-Datei
+        with open(filename, "w", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow(["id", "type", "lane", "median_speed"])
+            for track_id, speeds in self.speed_history.items():
+                if len(speeds) > 0:
+                    median_speed = int(round(statistics.median(speeds)))
+                    last_lane = self.lane_history.get(track_id, None)
+                    last_type = self.type_history.get(track_id, None)
+                    writer.writerow([track_id, last_type, last_lane, median_speed])
+        print(f"Saved {len(self.speed_history)} vehicle records to {filename}")
 
