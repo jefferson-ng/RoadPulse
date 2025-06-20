@@ -28,6 +28,7 @@ class LaneDetector:
         Detects and annotates lanes using a self-trained model.
         Displays the detected lanes on the frame and allows the user to select which ones to save.
         After selection, the user can draw an ROI (4 points), which is also saved in JSON.
+        Also saves frame_shape and each selected lane as a list of [x, y] points (OpenCV format).
         """
         frame = self.get_frame(video_path)
         if frame is None:
@@ -98,8 +99,14 @@ class LaneDetector:
             print("ROI was not properly selected.")
             return
 
-        # Save selected Polygons and ROI
-        saved_lanes = [polygons[i].tolist() for i, sel in enumerate(selected) if sel]
+        # Save selected Polygons and ROI (each lane as a list of [x, y] points)
+        saved_lanes = []
+        for i, sel in enumerate(selected):
+            if sel:
+                saved_lanes.append(polygons[i].tolist())
+
+        frame_shape = [frame.shape[0], frame.shape[1]]  # [height, width]
+
         os.makedirs("cameras", exist_ok=True)
         output_path = f"cameras/{os.path.basename(camera_name)}_data.json"
         output_data = {
@@ -107,9 +114,11 @@ class LaneDetector:
             "video_path": video_path,
             "roi": roi_points,
             "method": "automatic",
+            "frame_shape": frame_shape,
             "lanes": saved_lanes,
         }
         with open(output_path, "w") as f:
             json.dump(output_data, f, indent=2)
-        print(f"Saved {len(saved_lanes)} lanes and ROI to {output_path}")
+        print(f"Saved {len(saved_lanes)} lanes, ROI and frame_shape to {output_path}")
+
 

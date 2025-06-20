@@ -1,4 +1,5 @@
 from vehicle_tracking import VehicleTracker
+from heatmap_generator import HeatmapGenerator
 import json
 import cv2
 import os
@@ -31,13 +32,17 @@ class SpeedEstimator:
         # Calculate num_lanes and total_width
         self.num_lanes = len(self.lane_polygons)
         self.total_width = self.num_lanes * self.lane_width
+        
+        # Prepare heatmap generator
+        self.heatmap_gen = HeatmapGenerator(self.camera_name, lane_data_dir=self.cameras_dir, decay_factor=0.98)
+
 
         # Prepare world points and homography for the ROI
         self.world_points = np.array([
             [0, 0], 
             [self.total_width, 0], 
-            [self.total_width, 102], 
-            [0, 102]
+            [self.total_width, 90], 
+            [0, 90]
         ], dtype=np.float32)
 
         self.homography, _ = cv2.findHomography(
@@ -100,10 +105,6 @@ class SpeedEstimator:
         return wx[0:2].flatten()
     
     def run_speed_estimation_on_video(self, history_interval=10):
-        """
-        Runs the speed estimation on the entire video stream. 
-        Press 'q' to end and trigger CSV saving for the run.
-        """
         cap = cv2.VideoCapture(self.video_path)
         if not cap.isOpened():
             print("Stream could not be opened.")
@@ -111,15 +112,18 @@ class SpeedEstimator:
         w, h, fps = (int(cap.get(x)) for x in (cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT, cv2.CAP_PROP_FPS))
         delay = int(1000 / fps)
 
+        show_heatmap = False  # Overlay toggle
+
         while cap.isOpened():
             ret, frame = cap.read()
             if not ret:
-                print('Stream ended.') 
+                print('Stream ended.')
                 break
 
             results = self.vehicleTracker.track_vehicles_in_frame(frame)
-            # print(results)  # Optional: Debug output
 
+            # HEATMAP: assignments für aktuellen Frame erzeugen
+            assignments = []
             for det in results['current_detections']:
                 x1, y1, x2, y2 = det['bbox']
                 bottom_center = ((x1 + x2) // 2, y2)
@@ -131,7 +135,7 @@ class SpeedEstimator:
                 track_id = det.get('id', None)
                 vehicle_type = det.get('type', None)
 
-                # Update lane and type history for each vehicle ID
+                # Update histories
                 if track_id is not None:
                     self.lane_history[track_id] = lane_idx
                     self.type_history[track_id] = vehicle_type
@@ -153,32 +157,44 @@ class SpeedEstimator:
                                 speeds = self.speed_history.setdefault(track_id, deque(maxlen=history_interval))
                                 speeds.append(speed_kmh)
 
-                                # Only output speed if we have enough values for a robust estimate
                                 if len(speeds) > 4:
                                     det['speed_kmh'] = int(round(statistics.median(speeds)))
                                 else:
-                                    det['speed_kmh'] = None    
+                                    det['speed_kmh'] = None
                             else:
                                 det['speed_kmh'] = None
-                        else:
-                            det['speed_kmh'] = None
                 else:
                     det['speed_kmh'] = None
 
+                # Nur wenn Lane erkannt: Assignment für Heatmap
+                if lane_idx is not None:
+                    assignments.append(([x1, y1, x2, y2], lane_idx))
+
+            # Heatmap updaten (mit decay)
+            self.heatmap_gen.update_with_assignments(assignments)
+
             vis_frame = frame.copy()
             vis_frame = self.draw_detections(vis_frame, results['current_detections'])
+
+            # Heatmap-Overlay falls aktiviert
+            if show_heatmap:
+                vis_frame = self.heatmap_gen.overlay_on_frame(vis_frame)
+
             cv2.imshow("Lane & Detection Visualization", vis_frame)
 
-            # Save & reset on 'q'
-            if cv2.waitKey(delay) & 0xFF == ord("q"):
+            key = cv2.waitKey(delay) & 0xFF
+            if key == ord("q"):
                 self.save_final_speeds()
                 self.reset_history()
                 break
+            elif key == ord("h"):
+                show_heatmap = not show_heatmap  # Toggle Overlay
 
             self.frame_num += 1
 
         cap.release()
         cv2.destroyAllWindows()
+
         
     def estimate_speed(self, results, history_interval=10, fps=30):
         """
