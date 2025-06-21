@@ -8,6 +8,7 @@ from collections import deque
 import statistics
 import csv
 import re
+from datetime import datetime, timedelta  # <-- hinzugefügt
 
 class SpeedEstimator:
     """ This class measures the speed of a moving object within the given Region of interest. """
@@ -50,14 +51,18 @@ class SpeedEstimator:
         self.speed_history = {}
         self.lane_history = {}
         self.type_history = {}
+        self.track_timestamp = {}   # <-- hinzugefügt
         self.frame_num = 0
+        self.start_time = None      # <-- hinzugefügt
 
     def reset_history(self):
         self.position_history = {}
         self.speed_history = {}
         self.lane_history = {}
         self.type_history = {}
+        self.track_timestamp = {}   # <-- hinzugefügt
         self.frame_num = 0
+        self.start_time = None      # <-- hinzugefügt
 
     def get_lane_for_point(self, point):
         for idx, poly in enumerate(self.lane_polygons):
@@ -92,7 +97,7 @@ class SpeedEstimator:
 
     def run_speed_estimation_on_video(self, history_interval=10):
         HEAT_THRESHOLDS = [50, 100]   # Tune as needed
-        SPEED_THRESHOLDS = [10, 50]   # km/h; tune as needed
+        SPEED_THRESHOLDS = [20, 50]   # km/h; tune as needed
 
         cap = cv2.VideoCapture(self.video_path)
         if not cap.isOpened():
@@ -102,6 +107,8 @@ class SpeedEstimator:
         delay = int(1000 / fps)
 
         show_heatmap = False  # Overlay toggle
+
+        self.start_time = datetime.now()   # <-- Startzeit merken
 
         while cap.isOpened():
             ret, frame = cap.read()
@@ -149,6 +156,9 @@ class SpeedEstimator:
 
                                 if len(speeds) > 4:
                                     det['speed_kmh'] = int(round(statistics.median(speeds)))
+                                    # --- Timestamp speichern ---
+                                    elapsed = timedelta(seconds=(self.frame_num / fps))
+                                    self.track_timestamp[track_id] = self.start_time + elapsed
                                 else:
                                     det['speed_kmh'] = None
                             else:
@@ -264,12 +274,16 @@ class SpeedEstimator:
         filename = os.path.join(cam_dir, f"run{next_run}.csv")
         with open(filename, "w", newline="") as f:
             writer = csv.writer(f)
-            writer.writerow(["id", "type", "lane", "median_speed"])
+            writer.writerow(["id", "type", "lane", "median_speed", "timestamp"])  # <-- Zeitspalte dazu
             for track_id, speeds in self.speed_history.items():
                 if len(speeds) > 0:
                     median_speed = int(round(statistics.median(speeds)))
                     last_lane = self.lane_history.get(track_id, None)
                     last_type = self.type_history.get(track_id, None)
-                    writer.writerow([track_id, last_type, last_lane, median_speed])
+                    ts = self.track_timestamp.get(track_id, None)
+                    ts_str = ts.strftime('%Y-%m-%d %H:%M:%S') if ts is not None else ""
+                    writer.writerow([track_id, last_type, last_lane, median_speed, ts_str])
         print(f"Saved {len(self.speed_history)} vehicle records to {filename}")
+
+
 
