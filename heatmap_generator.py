@@ -45,7 +45,7 @@ class HeatmapGenerator:
                 continue  # Leere Box
             # Boxfläche nur in der Lane erhöhen!
             submask = self.lane_masks[lane_idx][y1c:y2c, x1c:x2c]
-            self.lane_heatmaps[lane_idx][y1c:y2c, x1c:x2c] += submask*4
+            self.lane_heatmaps[lane_idx][y1c:y2c, x1c:x2c] += submask*2
 
     def get_heatmap(self, lane_idx=None, color=True):
         """

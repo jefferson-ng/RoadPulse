@@ -13,9 +13,6 @@ class SpeedEstimator:
     """ This class measures the speed of a moving object within the given Region of interest. """
 
     def __init__(self, camera_name):
-        """
-        Initializes the SpeedEstimator with camera_name and gets all other needed informations.
-        """
         self.cameras_dir = "cameras"
         self.vehicleTracker = VehicleTracker()
         self.lane_width = 3.66
@@ -34,8 +31,7 @@ class SpeedEstimator:
         self.total_width = self.num_lanes * self.lane_width
         
         # Prepare heatmap generator
-        self.heatmap_gen = HeatmapGenerator(self.camera_name, lane_data_dir=self.cameras_dir, decay_factor=0.98)
-
+        self.heatmap_gen = HeatmapGenerator(self.camera_name, lane_data_dir=self.cameras_dir, decay_factor=0.995)
 
         # Prepare world points and homography for the ROI
         self.world_points = np.array([
@@ -50,14 +46,13 @@ class SpeedEstimator:
         )
 
         # History-Objekte als Attribute
-        self.position_history = {}  # Dict[track_id] = deque((world_center, frame_num), ...)
-        self.speed_history = {}     # Dict[track_id] = deque(speed_kmh, ...)
-        self.lane_history = {}      # Dict[track_id] = zuletzt erkannte Lane (Index)
-        self.type_history = {}      # Dict[track_id] = zuletzt erkannter Typ (z.B. "car", "truck")
+        self.position_history = {}
+        self.speed_history = {}
+        self.lane_history = {}
+        self.type_history = {}
         self.frame_num = 0
 
     def reset_history(self):
-        """ Resets the position, speed, lane and type history as well as the frame counter. """
         self.position_history = {}
         self.speed_history = {}
         self.lane_history = {}
@@ -65,7 +60,6 @@ class SpeedEstimator:
         self.frame_num = 0
 
     def get_lane_for_point(self, point):
-        """  Determines the lane index for a given point. """
         for idx, poly in enumerate(self.lane_polygons):
             poly_np = np.array(poly, dtype=np.int32)
             if cv2.pointPolygonTest(poly_np, point, False) >= 0:
@@ -73,15 +67,10 @@ class SpeedEstimator:
         return None
 
     def is_in_roi(self, point):
-        """ Checks if a point is within the defined ROI. """
         roi_np = np.array(self.roi, dtype=np.int32)
         return cv2.pointPolygonTest(roi_np, point, False) >= 0
 
     def draw_detections(self, frame, detections):
-        """
-        Draws bounding boxes and labels on the frame for detected vehicles.
-        Adds class (type), lane index and optionally the speed (if estimated).
-        """
         for det in detections:
             x1, y1, x2, y2 = det['bbox']
             class_name = det['type']
@@ -96,15 +85,15 @@ class SpeedEstimator:
         return frame
 
     def pixel_to_world(self, pt):
-        """
-        Converts a pixel coordinate to a world coordinate using the homography matrix.
-        """
         px = np.array([[pt[0], pt[1], 1]], dtype=np.float32).T
         wx = self.homography @ px
         wx = wx / wx[2]
         return wx[0:2].flatten()
-    
+
     def run_speed_estimation_on_video(self, history_interval=10):
+        HEAT_THRESHOLDS = [50, 100]   # Tune as needed
+        SPEED_THRESHOLDS = [10, 50]   # km/h; tune as needed
+
         cap = cv2.VideoCapture(self.video_path)
         if not cap.isOpened():
             print("Stream could not be opened.")
@@ -122,8 +111,9 @@ class SpeedEstimator:
 
             results = self.vehicleTracker.track_vehicles_in_frame(frame)
 
-            # HEATMAP: assignments für aktuellen Frame erzeugen
             assignments = []
+            speeds_per_lane = {idx: [] for idx in range(self.num_lanes)}
+
             for det in results['current_detections']:
                 x1, y1, x2, y2 = det['bbox']
                 bottom_center = ((x1 + x2) // 2, y2)
@@ -166,15 +156,45 @@ class SpeedEstimator:
                 else:
                     det['speed_kmh'] = None
 
-                # Nur wenn Lane erkannt: Assignment für Heatmap
+                # Heatmap assignment & collect speed for lane stats
                 if lane_idx is not None:
                     assignments.append(([x1, y1, x2, y2], lane_idx))
+                    speed = det.get('speed_kmh')
+                    if speed is not None:
+                        speeds_per_lane[lane_idx].append(speed)
 
-            # Heatmap updaten (mit decay)
+            # Update heatmap (with decay)
             self.heatmap_gen.update_with_assignments(assignments)
 
             vis_frame = frame.copy()
             vis_frame = self.draw_detections(vis_frame, results['current_detections'])
+
+            # --- Traffic Analysis Overlay per lane (oben rechts) ---
+            for lane_idx in range(self.num_lanes):
+                mask = self.heatmap_gen.lane_masks[lane_idx]
+                heatmap = self.heatmap_gen.lane_heatmaps[lane_idx]
+                values = heatmap[mask == 1]
+                mean_heat = np.mean(values) if values.size > 0 else 0
+                speeds = speeds_per_lane[lane_idx]
+                avg_speed = np.mean(speeds) if speeds else 0
+
+                # Leere Lane: Free, wenn keine Autos und Heatmap kalt
+                if len(speeds) == 0 and mean_heat < HEAT_THRESHOLDS[0]:
+                    status = "Free"
+                    color = (0,200,0)
+                elif mean_heat < HEAT_THRESHOLDS[0] and avg_speed > SPEED_THRESHOLDS[1]:
+                    status = "Free"
+                    color = (0,200,0)
+                elif mean_heat < HEAT_THRESHOLDS[1] and avg_speed > SPEED_THRESHOLDS[0]:
+                    status = "Medium"
+                    color = (0,180,255)
+                else:
+                    status = "Congested"
+                    color = (0,0,255)
+
+                label = f"Lane {lane_idx+1}: {status} ({int(avg_speed)} km/h)"
+                pos = (vis_frame.shape[1] - 400, 30 + lane_idx * 40)
+                cv2.putText(vis_frame, label, pos, cv2.FONT_HERSHEY_SIMPLEX, 1.0, color, 3)
 
             # Heatmap-Overlay falls aktiviert
             if show_heatmap:
@@ -195,14 +215,7 @@ class SpeedEstimator:
         cap.release()
         cv2.destroyAllWindows()
 
-        
     def estimate_speed(self, results, history_interval=10, fps=30):
-        """
-        Estimates speed for a single frame based on the detection results.
-
-        Returns:
-            List of Tuples(id, speed_kmh) for vehicles where speed could be reliably estimated.
-        """
         output = []
         for det in results['current_detections']:
             x1, y1, x2, y2 = det['bbox']
@@ -214,7 +227,6 @@ class SpeedEstimator:
             track_id = det.get('id', None)
             vehicle_type = det.get('type', None)
 
-            # Update lane and type history for each vehicle ID
             if track_id is not None:
                 self.lane_history[track_id] = lane_idx
                 self.type_history[track_id] = vehicle_type
@@ -243,25 +255,13 @@ class SpeedEstimator:
         return output
 
     def save_final_speeds(self, base_dir="speeds"):
-        """
-        Speichert pro Fahrzeug den Median-Speed (ganzzahlig, gerundet), die zuletzt erkannte Lane 
-        und den zuletzt erkannten Fahrzeugtyp als CSV.
-        Die Datei wird als speeds/<camera_name>/runX.csv abgelegt.
-        Dabei enthält die Datei folgende Spalten:
-        - id: Fahrzeug-ID   
-        - type: Fahrzeugtyp (z.B. "car", "truck")
-        - lane: zuletzt erkannte Lane (Index)
-        - median_speed: Median-Geschwindigkeit in km/h (ganzzahlig, gerundet)
-        """
         cam_dir = os.path.join(base_dir, self.camera_name)
         os.makedirs(cam_dir, exist_ok=True)
 
-        # Finde nächste freie runX.csv-Datei
         existing = [f for f in os.listdir(cam_dir) if re.match(r'run\d+\.csv', f)]
         numbers = [int(re.findall(r'run(\d+)\.csv', f)[0]) for f in existing]
         next_run = 1 if not numbers else max(numbers) + 1
         filename = os.path.join(cam_dir, f"run{next_run}.csv")
-        # Schreibe die Daten in die CSV-Datei
         with open(filename, "w", newline="") as f:
             writer = csv.writer(f)
             writer.writerow(["id", "type", "lane", "median_speed"])
