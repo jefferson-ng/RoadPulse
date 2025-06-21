@@ -8,7 +8,7 @@ from collections import deque
 import statistics
 import csv
 import re
-from datetime import datetime, timedelta  # <-- hinzugefügt
+from datetime import datetime, timedelta 
 
 class SpeedEstimator:
     """ This class measures the speed of a moving object within the given Region of interest. """
@@ -51,18 +51,18 @@ class SpeedEstimator:
         self.speed_history = {}
         self.lane_history = {}
         self.type_history = {}
-        self.track_timestamp = {}   # <-- hinzugefügt
+        self.track_timestamp = {} 
         self.frame_num = 0
-        self.start_time = None      # <-- hinzugefügt
+        self.start_time = None  
 
     def reset_history(self):
         self.position_history = {}
         self.speed_history = {}
         self.lane_history = {}
         self.type_history = {}
-        self.track_timestamp = {}   # <-- hinzugefügt
+        self.track_timestamp = {} 
         self.frame_num = 0
-        self.start_time = None      # <-- hinzugefügt
+        self.start_time = None   
 
     def get_lane_for_point(self, point):
         for idx, poly in enumerate(self.lane_polygons):
