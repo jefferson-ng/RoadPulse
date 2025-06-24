@@ -15,6 +15,10 @@ class TrafficPlotter:
         df['lane'] = df['lane'].astype(str)
         type_lane_counts = df.groupby(['lane', 'type']).size().unstack(fill_value=0)
 
+        first_timestamp = pd.to_datetime(df['timestamp'].min())
+        last_timestamp = pd.to_datetime(df['timestamp'].max())
+        timestr = f"Erfasster Zeitraum: {first_timestamp.strftime('%Y-%m-%d %H:%M:%S')} bis {last_timestamp.strftime('%Y-%m-%d %H:%M:%S')}"
+
         fig, axs = plt.subplots(1, 2, figsize=(14, 6))
 
         # Boxplot Geschwindigkeit pro Lane
@@ -32,6 +36,8 @@ class TrafficPlotter:
         axs[1].set_ylabel('Anzahl Fahrzeuge')
         axs[1].legend(title='Fahrzeugtyp')
         axs[1].tick_params(axis='x', rotation=0)
+
+        plt.suptitle(timestr, fontsize=14, y=1)
 
         os.makedirs("plots", exist_ok=True)
         plot_path = f"plots/{camera_name}_{os.path.splitext(csv_path)[0]}.png"
