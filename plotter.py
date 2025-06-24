@@ -1,5 +1,6 @@
 import pandas as pd
 import matplotlib.pyplot as plt
+import os
 
 
 class TrafficPlotter:
@@ -31,6 +32,10 @@ class TrafficPlotter:
         axs[1].set_ylabel('Anzahl Fahrzeuge')
         axs[1].legend(title='Fahrzeugtyp')
         axs[1].tick_params(axis='x', rotation=0)
+
+        os.makedirs("plots", exist_ok=True)
+        plot_path = f"plots/{camera_name}_{os.path.splitext(csv_path)[0]}.png"
+        plt.savefig(plot_path)
 
         plt.tight_layout()
         plt.show()
