@@ -11,6 +11,7 @@ import re
 from datetime import datetime, timedelta
 import pandas as pd
 import matplotlib.pyplot as plt
+from plotter import TrafficPlotter
 
 class SpeedEstimator:
     """ Class to estimate vehicle speeds and manage lane data for a specific camera. """
@@ -311,3 +312,6 @@ class SpeedEstimator:
                     ts_str = ts.strftime('%Y-%m-%d %H:%M:%S') if ts is not None else ""
                     writer.writerow([track_id, last_type, last_lane, median_speed, ts_str])
         print(f"Saved {len(self.speed_history)} vehicle records to {filename}")
+
+        plotter = TrafficPlotter()
+        plotter.plot_lane_stats(self.camera_name, f"run{next_run}.csv")
