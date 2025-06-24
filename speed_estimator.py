@@ -9,6 +9,8 @@ import statistics
 import csv
 import re
 from datetime import datetime, timedelta
+import pandas as pd
+import matplotlib.pyplot as plt
 
 class SpeedEstimator:
     """ Class to estimate vehicle speeds and manage lane data for a specific camera. """
@@ -34,8 +36,8 @@ class SpeedEstimator:
         self.world_points = np.array([
             [0, 0],
             [self.total_width, 0],
-            [self.total_width, 90],
-            [0, 90]
+            [self.total_width, 93],
+            [0, 93]
         ], dtype=np.float32)
         self.homography, _ = cv2.findHomography(
             np.array(self.roi, dtype=np.float32), self.world_points
@@ -135,8 +137,10 @@ class SpeedEstimator:
         track_id = det.get('id', None)
         vehicle_type = det.get('type', None)
         if track_id is not None:
-            self.lane_history[track_id] = lane_idx
-            self.type_history[track_id] = vehicle_type
+            if lane_idx is not None:
+                self.lane_history[track_id] = lane_idx
+            if vehicle_type is not None:
+                self.type_history[track_id] = vehicle_type
         if self.is_in_roi(bottom_center):
             if track_id is not None:
                 history = self.position_history.setdefault(track_id, deque(maxlen=history_interval + 1))
@@ -219,6 +223,7 @@ class SpeedEstimator:
         delay = int(1000 / fps)
         show_heatmap = False
         self.start_time = datetime.now()
+
         while cap.isOpened():
             ret, frame = cap.read()
             if not ret:

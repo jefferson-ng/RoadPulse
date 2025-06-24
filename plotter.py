@@ -1,0 +1,36 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+
+
+class TrafficPlotter:
+    def __init__(self):
+        pass
+
+    def plot_lane_stats(self, camera_name, csv_path):
+        df = pd.read_csv("speeds/"+camera_name+"/"+csv_path)
+        if 'lane' not in df.columns or 'median_speed' not in df.columns or 'type' not in df.columns:
+            raise ValueError("CSV muss mindestens die Spalten 'lane', 'median_speed' und 'type' haben.")
+
+        df['lane'] = df['lane'].astype(str)
+        type_lane_counts = df.groupby(['lane', 'type']).size().unstack(fill_value=0)
+
+        fig, axs = plt.subplots(1, 2, figsize=(14, 6))
+
+        # Boxplot Geschwindigkeit pro Lane
+        df.boxplot(column='median_speed', by='lane', ax=axs[0])
+        axs[0].set_title('Fahrzeuggeschwindigkeit pro Spur')
+        axs[0].set_xlabel('Spur (Lane)')
+        axs[0].set_ylabel('Geschwindigkeit (km/h)')
+        axs[0].grid(True)
+        axs[0].get_figure().suptitle('')
+
+        # Balkendiagramm Fahrzeugtyp pro Lane
+        type_lane_counts.plot(kind='bar', stacked=True, ax=axs[1])
+        axs[1].set_title('Fahrzeugtypen pro Spur')
+        axs[1].set_xlabel('Spur (Lane)')
+        axs[1].set_ylabel('Anzahl Fahrzeuge')
+        axs[1].legend(title='Fahrzeugtyp')
+        axs[1].tick_params(axis='x', rotation=0)
+
+        plt.tight_layout()
+        plt.show()

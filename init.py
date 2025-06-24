@@ -1,7 +1,7 @@
 import sys
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QVBoxLayout, QHBoxLayout,
                              QPushButton, QListWidget, QWidget, QLabel, QDialog,
-                             QMessageBox, QInputDialog)
+                             QMessageBox, QInputDialog, QListWidgetItem)
 from PyQt5.QtCore import Qt
 import json
 import os
@@ -10,6 +10,7 @@ import glob
 from lane_detection import LaneDetector
 from speed_estimator import SpeedEstimator
 from manual_lane_detction import ManualLaneDetector
+from plotter import TrafficPlotter
 
 
 class CameraCalibrationUI(QMainWindow):
@@ -113,6 +114,46 @@ class CameraCalibrationUI(QMainWindow):
         elif mode == "speed":
             speedEstimator = SpeedEstimator(camera["camera_name"])
             speedEstimator.run_speed_estimation_on_video()
+        elif mode == "plot":
+            camera_name = camera["camera_name"]
+            runs_dir = os.path.join("speeds", camera_name)
+            if not os.path.exists(runs_dir):
+                QMessageBox.warning(self, "No Results", f"No results found for camera {camera_name}.")
+                return
+            csv_files = sorted([f for f in os.listdir(runs_dir) if f.endswith('.csv')])
+            if not csv_files:
+                QMessageBox.warning(self, "No Results", f"No result CSV files found for camera {camera_name}.")
+                return
+            
+            run_dialog = QDialog(self)
+            run_dialog.setWindowTitle("Select Result Run")
+            vbox = QVBoxLayout()
+            label = QLabel("Select a result run to plot:")
+            vbox.addWidget(label)
+            list_widget = QListWidget()
+            for csv in csv_files:
+                list_widget.addItem(QListWidgetItem(csv))
+            vbox.addWidget(list_widget)
+            ok_btn = QPushButton("Plot")
+            ok_btn.setEnabled(False)
+            vbox.addWidget(ok_btn)
+            run_dialog.setLayout(vbox)
+            def on_selection():
+                ok_btn.setEnabled(bool(list_widget.selectedItems()))
+            list_widget.itemSelectionChanged.connect(on_selection)
+            def on_ok():
+                run_dialog.accept()
+            ok_btn.clicked.connect(on_ok)
+            
+            if run_dialog.exec_() == QDialog.Accepted:
+                selected_items = list_widget.selectedItems()
+                if not selected_items:
+                    return
+                csv_file = selected_items[0].text()
+                plotter = TrafficPlotter()
+                plotter.plot_lane_stats(camera_name, csv_file)
+            
+
 
     def calibrate_new_camera(self):
         video_path, ok = QInputDialog.getText(self, "Video Path", "Enter a video stream path:")
@@ -180,12 +221,15 @@ class OperationDialog(QDialog):
 
         self.track_btn = QPushButton("Object Tracking")
         self.speed_btn = QPushButton("Speed Estimation")
+        self.plot_btn = QPushButton("Plot Lane Stats")
 
         self.track_btn.clicked.connect(lambda: self.accept_with_mode("track"))
         self.speed_btn.clicked.connect(lambda: self.accept_with_mode("speed"))
+        self.plot_btn.clicked.connect(lambda: self.accept_with_mode("plot"))
 
         layout.addWidget(self.track_btn)
         layout.addWidget(self.speed_btn)
+        layout.addWidget(self.plot_btn)
 
         self.selected_mode = None
 
