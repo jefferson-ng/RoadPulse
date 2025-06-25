@@ -28,7 +28,16 @@ class SpeedEstimator:
         lane_file = os.path.join(self.cameras_dir, f"{camera_name}_data.json")
         with open(lane_file, "r") as f:
             data = json.load(f)
-        self.lane_polygons = data["lanes"]
+        # Anpassung für neue Struktur: lanes als Dict mit "id" und "points"
+        self.lane_polygons = []
+        self.lane_ids = []
+        if isinstance(data["lanes"][0], dict):
+            for lane in data["lanes"]:
+                self.lane_polygons.append(lane["points"])
+                self.lane_ids.append(lane["id"])
+        else:
+            self.lane_polygons = data["lanes"]
+            self.lane_ids = list(range(1, len(self.lane_polygons) + 1))
         self.video_path = data["video_path"]
         self.roi = data["roi"]
         self.num_lanes = len(self.lane_polygons)
@@ -67,12 +76,12 @@ class SpeedEstimator:
         Args:
             point (tuple): A tuple (x, y) representing the point to check.
         Returns:
-            int: The index of the lane polygon containing the point, or None if not found.
+            int: Die ID der Lane, oder None falls nicht gefunden.
         """
         for idx, poly in enumerate(self.lane_polygons):
             poly_np = np.array(poly, dtype=np.int32)
             if cv2.pointPolygonTest(poly_np, point, False) >= 0:
-                return idx
+                return self.lane_ids[idx]
         return None
 
     def is_in_roi(self, point):
@@ -127,19 +136,19 @@ class SpeedEstimator:
             history_interval (int): The number of frames to keep in the speed history.
             fps (int): The frames per second of the video.
         Returns:
-            tuple: A tuple containing the lane index and the estimated speed in km/h, or None if not applicable.    
+            tuple: A tuple containing the lane id and the estimated speed in km/h, or None if not applicable.    
         """
         x1, y1, x2, y2 = det['bbox']
         bottom_center = ((x1 + x2) // 2, y2)
-        lane_idx = self.get_lane_for_point(bottom_center)
-        det['lane_index'] = lane_idx
+        lane_id = self.get_lane_for_point(bottom_center)
+        det['lane_index'] = lane_id
         world_center = self.pixel_to_world(bottom_center)
         det['world_center'] = world_center
         track_id = det.get('id', None)
         vehicle_type = det.get('type', None)
         if track_id is not None:
-            if lane_idx is not None:
-                self.lane_history[track_id] = lane_idx
+            if lane_id is not None:
+                self.lane_history[track_id] = lane_id
             if vehicle_type is not None:
                 self.type_history[track_id] = vehicle_type
         if self.is_in_roi(bottom_center):
@@ -168,7 +177,7 @@ class SpeedEstimator:
                         det['speed_kmh'] = None
         else:
             det['speed_kmh'] = None
-        return lane_idx, det.get('speed_kmh')
+        return lane_id, det.get('speed_kmh')
 
     def update_heatmap(self, assignments):
         """ 
@@ -181,15 +190,18 @@ class SpeedEstimator:
     def get_lane_status(self, lane_idx, speeds_per_lane, HEAT_THRESHOLDS, SPEED_THRESHOLDS):
         """ Determine the status of a lane based on heatmap and speed data.
         Args:
-            lane_idx (int): The index of the lane to check.
-            speeds_per_lane (dict): A dictionary mapping lane indices to lists of speeds.
+            lane_idx (int): Die Lane-ID, nicht der Index im Array!
+            speeds_per_lane (dict): A dictionary mapping lane ids to lists of speeds.
             HEAT_THRESHOLDS (list): A list of heatmap thresholds for status determination.
             SPEED_THRESHOLDS (list): A list of speed thresholds for status determination.
         Returns:
             tuple: A tuple containing the status string, color for visualization, and average speed.
         """
-        mask = self.heatmap_gen.lane_masks[lane_idx]
-        heatmap = self.heatmap_gen.lane_heatmaps[lane_idx]
+        if lane_idx not in self.lane_ids:
+            return "Free", (0, 200, 0), 0
+        idx = self.lane_ids.index(lane_idx)
+        mask = self.heatmap_gen.lane_masks[idx]
+        heatmap = self.heatmap_gen.lane_heatmaps[idx]
         values = heatmap[mask == 1]
         mean_heat = np.mean(values) if values.size > 0 else 0
         speeds = speeds_per_lane[lane_idx]
@@ -232,21 +244,21 @@ class SpeedEstimator:
                 break
             results = self.vehicleTracker.track_vehicles_in_frame(frame)
             assignments = []
-            speeds_per_lane = {idx: [] for idx in range(self.num_lanes)}
+            speeds_per_lane = {lane_id: [] for lane_id in self.lane_ids}
             for det in results['current_detections']:
-                lane_idx, speed_kmh = self.update_detection_and_histories(det, history_interval, fps)
-                if lane_idx is not None:
+                lane_id, speed_kmh = self.update_detection_and_histories(det, history_interval, fps)
+                if lane_id is not None:
                     x1, y1, x2, y2 = det['bbox']
-                    assignments.append(([x1, y1, x2, y2], lane_idx))
+                    assignments.append(([x1, y1, x2, y2], lane_id))
                     if speed_kmh is not None:
-                        speeds_per_lane[lane_idx].append(speed_kmh)
+                        speeds_per_lane[lane_id].append(speed_kmh)
             self.update_heatmap(assignments)
             vis_frame = frame.copy()
             vis_frame = self.draw_detections(vis_frame, results['current_detections'])
-            for lane_idx in range(self.num_lanes):
-                status, color, avg_speed = self.get_lane_status(lane_idx, speeds_per_lane, HEAT_THRESHOLDS, SPEED_THRESHOLDS)
-                label = f"Lane {lane_idx+1}: {status} ({int(avg_speed)} km/h)"
-                pos = (vis_frame.shape[1] - 400, 30 + lane_idx * 40)
+            for idx, lane_id in enumerate(self.lane_ids):
+                status, color, avg_speed = self.get_lane_status(lane_id, speeds_per_lane, HEAT_THRESHOLDS, SPEED_THRESHOLDS)
+                label = f"Lane {lane_id}: {status} ({int(avg_speed)} km/h)"
+                pos = (vis_frame.shape[1] - 400, 30 + idx * 40)
                 cv2.putText(vis_frame, label, pos, cv2.FONT_HERSHEY_SIMPLEX, 1.0, color, 3)
             if show_heatmap:
                 vis_frame = self.heatmap_gen.overlay_on_frame(vis_frame)
@@ -273,15 +285,15 @@ class SpeedEstimator:
         HEAT_THRESHOLDS = [50, 100]
         SPEED_THRESHOLDS = [20, 50]
         assignments = []
-        speeds_per_lane = {idx: [] for idx in range(self.num_lanes)}
+        speeds_per_lane = {lane_id: [] for lane_id in self.lane_ids}
         output = []
         for det in results['current_detections']:
-            lane_idx, speed_kmh = self.update_detection_and_histories(det, history_interval, fps)
-            if lane_idx is not None:
+            lane_id, speed_kmh = self.update_detection_and_histories(det, history_interval, fps)
+            if lane_id is not None:
                 x1, y1, x2, y2 = det['bbox']
-                assignments.append(([x1, y1, x2, y2], lane_idx))
+                assignments.append(([x1, y1, x2, y2], lane_id))
                 if speed_kmh is not None:
-                    speeds_per_lane[lane_idx].append(speed_kmh)
+                    speeds_per_lane[lane_id].append(speed_kmh)
             track_id = det.get('id', None)
             if track_id is not None and speed_kmh is not None:
                 output.append((track_id, int(round(speed_kmh))))
@@ -296,8 +308,8 @@ class SpeedEstimator:
         """
         cam_dir = os.path.join(base_dir, self.camera_name)
         os.makedirs(cam_dir, exist_ok=True)
-        existing = [f for f in os.listdir(cam_dir) if re.match(r'run\d+\.csv', f)]
-        numbers = [int(re.findall(r'run(\d+)\.csv', f)[0]) for f in existing]
+        existing = [f for f in os.listdir(cam_dir) if re.match(r'run\\d+\\.csv', f)]
+        numbers = [int(re.findall(r'run(\\d+)\\.csv', f)[0]) for f in existing]
         next_run = 1 if not numbers else max(numbers) + 1
         filename = os.path.join(cam_dir, f"run{next_run}.csv")
         with open(filename, "w", newline="") as f:

@@ -12,7 +12,14 @@ class HeatmapGenerator:
         json_path = os.path.join(lane_data_dir, f"{camera_name}_data.json")
         with open(json_path, "r") as f:
             data = json.load(f)
-        self.lane_polygons = data["lanes"]  # Liste von Listen von [x, y]
+
+        # Anpassung für neue Lane-Struktur
+        lanes = data["lanes"]
+        if isinstance(lanes[0], dict):
+            self.lane_polygons = [lane["points"] for lane in lanes]
+        else:
+            self.lane_polygons = lanes
+
         self.num_lanes = len(self.lane_polygons)
         self.frame_shape = tuple(data["frame_shape"])  # (height, width)
 

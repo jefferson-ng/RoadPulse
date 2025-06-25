@@ -2,7 +2,6 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import os
 
-
 class TrafficPlotter:
     def __init__(self):
         pass
@@ -12,6 +11,7 @@ class TrafficPlotter:
         if 'lane' not in df.columns or 'median_speed' not in df.columns or 'type' not in df.columns:
             raise ValueError("CSV muss mindestens die Spalten 'lane', 'median_speed' und 'type' haben.")
 
+        # Unterstützung für Lane-IDs als int oder str
         df['lane'] = df['lane'].astype(str)
         type_lane_counts = df.groupby(['lane', 'type']).size().unstack(fill_value=0)
 
