@@ -105,6 +105,25 @@ class LaneDetector:
             print("ROI was not properly selected.")
             return
 
+        # Ask user for the real-world length of the ROI
+        roi_length = None
+        import tkinter as tk
+        from tkinter import simpledialog
+        root = tk.Tk()
+        root.withdraw()
+        while roi_length is None:
+            try:
+                roi_length_input = simpledialog.askstring(
+                    "ROI Length",
+                    "Bitte gebe die reale Länge der ROI (in Metern) ein:"
+                )
+                if roi_length_input is None:
+                    print("Abgebrochen.")
+                    return
+                roi_length = float(roi_length_input)
+            except Exception:
+                roi_length = None
+
         saved_lanes = []
         for idx, poly_index in enumerate(selected_order):
             lane_data = {
@@ -121,10 +140,11 @@ class LaneDetector:
             "camera_name": camera_name,
             "video_path": video_path,
             "roi": roi_points,
+            "roi_length": roi_length,
             "method": "automatic",
             "frame_shape": frame_shape,
             "lanes": saved_lanes,
         }
         with open(output_path, "w") as f:
             json.dump(output_data, f, indent=2)
-        print(f"Saved {len(saved_lanes)} lanes, ROI and frame_shape to {output_path}")
+        print(f"Saved {len(saved_lanes)} lanes, ROI, ROI length and frame_shape to {output_path}")

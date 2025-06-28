@@ -40,14 +40,15 @@ class SpeedEstimator:
             self.lane_ids = list(range(1, len(self.lane_polygons) + 1))
         self.video_path = data["video_path"]
         self.roi = data["roi"]
+        self.roi_length = data["roi_length"]
         self.num_lanes = len(self.lane_polygons)
         self.total_width = self.num_lanes * self.lane_width
         self.heatmap_gen = HeatmapGenerator(self.camera_name, lane_data_dir=self.cameras_dir, decay_factor=0.995)
         self.world_points = np.array([
             [0, 0],
             [self.total_width, 0],
-            [self.total_width, 93],
-            [0, 93]
+            [self.total_width, self.roi_length],
+            [0, self.roi_length]
         ], dtype=np.float32)
         self.homography, _ = cv2.findHomography(
             np.array(self.roi, dtype=np.float32), self.world_points
