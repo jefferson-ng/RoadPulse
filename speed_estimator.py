@@ -28,7 +28,7 @@ class SpeedEstimator:
         lane_file = os.path.join(self.cameras_dir, f"{camera_name}_data.json")
         with open(lane_file, "r") as f:
             data = json.load(f)
-        # Anpassung für neue Struktur: lanes als Dict mit "id" und "points"
+        
         self.lane_polygons = []
         self.lane_ids = []
         if isinstance(data["lanes"][0], dict):
@@ -309,8 +309,8 @@ class SpeedEstimator:
         """
         cam_dir = os.path.join(base_dir, self.camera_name)
         os.makedirs(cam_dir, exist_ok=True)
-        existing = [f for f in os.listdir(cam_dir) if re.match(r'run\\d+\\.csv', f)]
-        numbers = [int(re.findall(r'run(\\d+)\\.csv', f)[0]) for f in existing]
+        existing = [f for f in os.listdir(cam_dir) if re.match(r'run\d+\.csv', f)]
+        numbers = [int(re.findall(r'run(\d+)\.csv', f)[0]) for f in existing]
         next_run = 1 if not numbers else max(numbers) + 1
         filename = os.path.join(cam_dir, f"run{next_run}.csv")
         with open(filename, "w", newline="") as f:

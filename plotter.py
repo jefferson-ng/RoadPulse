@@ -40,7 +40,8 @@ class TrafficPlotter:
         plt.suptitle(timestr, fontsize=14, y=1)
 
         os.makedirs("plots", exist_ok=True)
-        plot_path = f"plots/{camera_name}_{os.path.splitext(csv_path)[0]}.png"
+        os.makedirs(f"plots/{camera_name}", exist_ok=True)
+        plot_path = f"plots/{camera_name}/{camera_name}_{os.path.splitext(csv_path)[0]}.png"
         plt.savefig(plot_path)
 
         plt.tight_layout()
