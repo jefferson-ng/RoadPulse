@@ -232,6 +232,7 @@ class SpeedEstimator:
         show_heatmap = False
         self.start_time = datetime.now()
 
+        safe_and_exit = False
         while cap.isOpened():
             ret, frame = cap.read()
             if not ret:
@@ -259,11 +260,11 @@ class SpeedEstimator:
             bottom_tip = ""
             if self.lane_type == "automatic" and self.heatmap_gen is not None:
                 if show_heatmap:
-                    bottom_tip = "Q: Save and Exit | H: Hide Heatmap | ESC: Exit (no save)"
+                    bottom_tip = "Enter: Save and Exit | H: Hide Heatmap | ESC: Exit (no save)"
                 else:
-                    bottom_tip = "Q: Save and Exit | H: Show Heatmap | ESC: Exit (no save)"
+                    bottom_tip = "Enter: Save and Exit | H: Show Heatmap | ESC: Exit (no save)"
             else:
-                bottom_tip = "Q: Save and Exit | ESC: Exit (no save) | (Heatmap only with automatic lanes)"
+                bottom_tip = "Enter: Save and Exit | ESC: Exit (no save) | (Heatmap only with automatic lanes)"
             cv2.putText(
                 vis_frame, bottom_tip,
                 (30, vis_frame.shape[0]-20),
@@ -274,15 +275,18 @@ class SpeedEstimator:
                 vis_frame = self.heatmap_gen.overlay_on_frame(vis_frame)
             cv2.imshow("Lane & Detection Visualization", vis_frame)
             key = cv2.waitKey(delay) & 0xFF
-            if key == ord("q"):
-                self.save_final_speeds()
-                self.reset_history()
-                break
+            if key == 13:
+                safe_and_exit = True
             elif key == ord("h") and self.lane_type == "automatic":
                 show_heatmap = not show_heatmap
             elif key == 27:  # ESC
                 break
             self.frame_num += 1
+
+            if safe_and_exit:
+                self.save_final_speeds()
+                self.reset_history()
+                break
         cap.release()
         cv2.destroyAllWindows()
 
