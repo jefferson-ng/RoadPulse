@@ -54,7 +54,8 @@ class ManualLaneDetector:
         cv2.namedWindow("Manual Lane Annotation")
         cv2.setMouseCallback("Manual Lane Annotation", self.click_event)
 
-        while True:
+        annotation_running = True
+        while annotation_running:
             temp = clone.copy()
             for lane in self.lanes:
                 if len(lane) >= 2:
@@ -62,27 +63,35 @@ class ManualLaneDetector:
                 for point in lane:
                     cv2.circle(temp, point, 5, (0, 0, 255), -1)
 
+            control_text = "Linksklick: Punkt setzen | Rechtsklick: Neue Lane | Z: Undo | ESC: Abbrechen | Enter: Speichern"
+            cv2.putText(temp, control_text, (30, temp.shape[0]-20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2)
             cv2.imshow("Manual Lane Annotation", temp)
             key = cv2.waitKey(1)
-            if key == 27:
-                break
+            if key == 27:  # ESC
+                cv2.destroyAllWindows()
+                return
             elif key == ord('z') and self.lanes[self.current_lane]:
                 self.lanes[self.current_lane].pop()
+            elif key == 13:  # Enter
+                annotation_running = False
 
         cv2.destroyAllWindows()
         
         roi_points = []
         roi_window = "Draw ROI (4 clicks)"
         roi_frame = frame.copy()
-        
+        input_mode = False
+        roi_length_input = ""
+        roi_length = None
+
         def roi_click(event, x, y, flags, param):
-            if event == cv2.EVENT_LBUTTONDOWN and len(roi_points) < 4:
+            if not input_mode and event == cv2.EVENT_LBUTTONDOWN and len(roi_points) < 4:
                 roi_points.append([int(x), int(y)])
 
         cv2.namedWindow(roi_window)
         cv2.setMouseCallback(roi_window, roi_click)
-        
-        while len(roi_points) < 4:
+
+        while True:
             temp = roi_frame.copy()
             for idx, pt in enumerate(roi_points):
                 cv2.circle(temp, tuple(pt), 5, (0,0,255), -1)
@@ -90,37 +99,56 @@ class ManualLaneDetector:
                     cv2.line(temp, tuple(roi_points[idx-1]), tuple(pt), (255,0,0), 2)
             if len(roi_points) == 4:
                 cv2.line(temp, tuple(roi_points[3]), tuple(roi_points[0]), (255,0,0), 2)
+            if input_mode:
+                cv2.putText(temp, f"ROI-Länge in Metern: {roi_length_input}_", (30, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0,0,255), 2)
+                roi_control = "Nur Zahlen und Punkt | Backspace: löschen | Enter: Speichern | ESC: Abbrechen"
+                cv2.putText(temp, roi_control, (30, temp.shape[0]-20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2)
+            elif len(roi_points) < 4:
+                roi_control = "Linksklick: Punkt setzen | Z: Undo | ESC: Abbrechen"
+                cv2.putText(temp, roi_control, (30, temp.shape[0]-20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2)
+            else:
+                roi_control = "Enter: ROI schließen und Länge eingeben | Z: Undo | ESC: Abbrechen"
+                cv2.putText(temp, roi_control, (30, temp.shape[0]-20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2)
             cv2.imshow(roi_window, temp)
-            if cv2.waitKey(20) & 0xFF == 27:
-                break
+            key = cv2.waitKey(20) & 0xFF
+            if not input_mode:
+                if key == 27:
+                    cv2.destroyWindow(roi_window)
+                    return
+                elif key == ord('z') and roi_points:
+                    roi_points.pop()
+                elif key == 13 and len(roi_points) == 4:
+                    input_mode = True
+                    roi_length_input = ""
+            else:
+                if 48 <= key <= 57:
+                    roi_length_input += chr(key)
+                elif key == ord('.') or key == ord(','):
+                    if '.' not in roi_length_input and ',' not in roi_length_input:
+                        roi_length_input += '.'
+                elif key == 8:
+                    roi_length_input = roi_length_input[:-1]
+                elif key == 13:
+                    try:
+                        roi_length = float(roi_length_input.replace(',', '.'))
+                    except Exception:
+                        roi_length = None
+                    if roi_length is not None:
+                        break
+                    else:
+                        roi_length_input = ""
+                elif key == 27:
+                    cv2.destroyWindow(roi_window)
+                    return
         cv2.destroyWindow(roi_window)
 
-        if len(roi_points) != 4:
+        if len(roi_points) != 4 or roi_length is None:
             print("ROI was not properly selected.")
             return    
         
         self.roi = roi_points
 
         frame_shape = [frame.shape[0], frame.shape[1]]
-
-        import tkinter as tk
-        from tkinter import simpledialog
-
-        roi_length = None
-        root = tk.Tk()
-        root.withdraw()
-        while roi_length is None:
-            try:
-                roi_length_input = simpledialog.askstring(
-                    "ROI Length",
-                    "Bitte gebe die reale Länge der ROI (in Metern) ein:"
-                )
-                if roi_length_input is None:
-                    print("Abgebrochen.")
-                    return
-                roi_length = float(roi_length_input)
-            except Exception:
-                roi_length = None
 
         self.save(camera_name, video_path, frame_shape, roi_length)
         

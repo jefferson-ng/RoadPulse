@@ -70,7 +70,12 @@ class CameraCalibrationUI(QMainWindow):
     def update_camera_list(self):
         self.camera_list.clear()
         for cam in self.cameras:
-            item_text = (f"{cam['camera_name']}\n"
+            method = cam.get('method', 'automatic')
+            if method == "manual":
+                method_str = "Manual calibration"
+            else:
+                method_str = "Automatic calibration"
+            item_text = (f"{cam['camera_name']} ({method_str})\n"
                          f"Video: {os.path.basename(cam['video_path'])}")
             self.camera_list.addItem(item_text)
 
@@ -93,6 +98,11 @@ class CameraCalibrationUI(QMainWindow):
             vehicle_tracking.run_tracking_on_video(camera['video_path'])
         elif mode == "speed":
             speedEstimator = SpeedEstimator(camera["camera_name"])
+            if hasattr(speedEstimator, "lane_type") and speedEstimator.lane_type == "manual":
+                QMessageBox.information(
+                    self, "Heatmap Info",
+                    "Heatmap-Visualisierung ist nur mit automatischer Lane Detection verfügbar."
+                )
             speedEstimator.run_speed_estimation_on_video()
         elif mode == "plot":
             if not csv_file:
@@ -205,6 +215,7 @@ class CalibrateDialog(QDialog):
         layout.addWidget(label3)
         self.method_combo = QComboBox()
         self.method_combo.addItems(["manual", "automatic"])
+        self.method_combo.setCurrentIndex(1)
         layout.addWidget(self.method_combo)
         btn_layout = QHBoxLayout()
         ok_btn = QPushButton("OK")
@@ -214,6 +225,15 @@ class CalibrateDialog(QDialog):
         layout.addLayout(btn_layout)
         ok_btn.clicked.connect(self.accept)
         cancel_btn.clicked.connect(self.reject)
+        self.method_combo.currentIndexChanged.connect(self.on_method_changed)
+
+    def on_method_changed(self, idx):
+        method = self.method_combo.currentText()
+        if method == "manual":
+            QMessageBox.information(
+                self, "Hinweis",
+                "Heatmap-Visualisierung ist nur mit automatischer Lane Detection verfügbar. Resultiert in schlechterer Verkehrsanalyse."
+            )
 
     def accept(self):
         video = self.video_input.text().strip()

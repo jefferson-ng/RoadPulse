@@ -184,28 +184,41 @@ class SpeedEstimator:
         if lane_idx not in self.lane_ids:
             return "Free", (0, 200, 0), 0
         idx = self.lane_ids.index(lane_idx)
-        if self.lane_type == "automatic" and self.heatmap_gen is not None:
+        speeds = speeds_per_lane[lane_idx]
+        avg_speed = np.mean(speeds) if speeds else 0
+
+        if self.lane_type == "manual":
+            if len(speeds) == 0:
+                status = "Free"
+                color = (0, 200, 0)
+            elif avg_speed > SPEED_THRESHOLDS[1]:
+                status = "Free"
+                color = (0, 200, 0)
+            elif avg_speed > SPEED_THRESHOLDS[0]:
+                status = "Medium"
+                color = (0, 180, 255)
+            else:
+                status = "Congested"
+                color = (0, 0, 255)
+            return status, color, avg_speed
+        else:
             mask = self.heatmap_gen.lane_masks[idx]
             heatmap = self.heatmap_gen.lane_heatmaps[idx]
             values = heatmap[mask == 1]
             mean_heat = np.mean(values) if values.size > 0 else 0
-        else:
-            mean_heat = 0
-        speeds = speeds_per_lane[lane_idx]
-        avg_speed = np.mean(speeds) if speeds else 0
-        if len(speeds) == 0 and mean_heat < HEAT_THRESHOLDS[0]:
-            status = "Free"
-            color = (0,200,0)
-        elif mean_heat < HEAT_THRESHOLDS[0] and avg_speed > SPEED_THRESHOLDS[1]:
-            status = "Free"
-            color = (0,200,0)
-        elif mean_heat < HEAT_THRESHOLDS[1] and avg_speed > SPEED_THRESHOLDS[0]:
-            status = "Medium"
-            color = (0,180,255)
-        else:
-            status = "Congested"
-            color = (0,0,255)
-        return status, color, avg_speed
+            if len(speeds) == 0 and mean_heat < HEAT_THRESHOLDS[0]:
+                status = "Free"
+                color = (0, 200, 0)
+            elif mean_heat < HEAT_THRESHOLDS[0] and avg_speed > SPEED_THRESHOLDS[1]:
+                status = "Free"
+                color = (0, 200, 0)
+            elif mean_heat < HEAT_THRESHOLDS[1] and avg_speed > SPEED_THRESHOLDS[0]:
+                status = "Medium"
+                color = (0, 180, 255)
+            else:
+                status = "Congested"
+                color = (0, 0, 255)
+            return status, color, avg_speed
 
     def run_speed_estimation_on_video(self, history_interval=10):
         HEAT_THRESHOLDS = [50, 100]
@@ -242,6 +255,21 @@ class SpeedEstimator:
                 label = f"Lane {lane_id}: {status} ({int(avg_speed)} km/h)"
                 pos = (vis_frame.shape[1] - 400, 30 + idx * 40)
                 cv2.putText(vis_frame, label, pos, cv2.FONT_HERSHEY_SIMPLEX, 1.0, color, 3)
+            # ----- SHOW HINTS ON FRAME -----
+            bottom_tip = ""
+            if self.lane_type == "automatic" and self.heatmap_gen is not None:
+                if show_heatmap:
+                    bottom_tip = "Q: Save and Exit | H: Hide Heatmap | ESC: Exit (no save)"
+                else:
+                    bottom_tip = "Q: Save and Exit | H: Show Heatmap | ESC: Exit (no save)"
+            else:
+                bottom_tip = "Q: Save and Exit | ESC: Exit (no save) | (Heatmap only with automatic lanes)"
+            cv2.putText(
+                vis_frame, bottom_tip,
+                (30, vis_frame.shape[0]-20),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2
+            )
+            # --------------------------------
             if show_heatmap and self.lane_type == "automatic" and self.heatmap_gen is not None:
                 vis_frame = self.heatmap_gen.overlay_on_frame(vis_frame)
             cv2.imshow("Lane & Detection Visualization", vis_frame)
@@ -252,9 +280,12 @@ class SpeedEstimator:
                 break
             elif key == ord("h") and self.lane_type == "automatic":
                 show_heatmap = not show_heatmap
+            elif key == 27:  # ESC
+                break
             self.frame_num += 1
         cap.release()
         cv2.destroyAllWindows()
+
 
     def estimate_speed(self, results, history_interval=10, fps=30):
         HEAT_THRESHOLDS = [50, 100]
