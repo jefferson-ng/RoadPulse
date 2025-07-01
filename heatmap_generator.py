@@ -4,6 +4,7 @@ import json
 import os
 
 class HeatmapGenerator:
+    """ HeatmapGenerator für Lane-Heatmaps basierend auf Zuweisungen von BBoxen zu Lanes. """
     def __init__(self, camera_name, lane_data_dir="cameras", decay_factor=0.95):
         self.camera_name = camera_name
         self.decay_factor = decay_factor

@@ -42,7 +42,6 @@ class ManualLaneDetector:
         self.current_lane = 0
         self.drawing = False
 
-        # Get first frame, handle errors
         cap = cv2.VideoCapture(video_path)
         if not cap.isOpened():
             raise FileNotFoundError(f"Could not open video stream: {video_path}")
@@ -55,7 +54,6 @@ class ManualLaneDetector:
         cv2.namedWindow("Manual Lane Annotation")
         cv2.setMouseCallback("Manual Lane Annotation", self.click_event)
 
-        # Loop to mark lanes
         while True:
             temp = clone.copy()
             for lane in self.lanes:
@@ -66,19 +64,17 @@ class ManualLaneDetector:
 
             cv2.imshow("Manual Lane Annotation", temp)
             key = cv2.waitKey(1)
-            if key == 27:  # ESC
+            if key == 27:
                 break
-            elif key == ord('z') and self.lanes[self.current_lane]:  # Undo last point
+            elif key == ord('z') and self.lanes[self.current_lane]:
                 self.lanes[self.current_lane].pop()
 
         cv2.destroyAllWindows()
         
-        # Selection of roi points
         roi_points = []
         roi_window = "Draw ROI (4 clicks)"
         roi_frame = frame.copy()
         
-        # Handle click event on image
         def roi_click(event, x, y, flags, param):
             if event == cv2.EVENT_LBUTTONDOWN and len(roi_points) < 4:
                 roi_points.append([int(x), int(y)])
@@ -86,15 +82,12 @@ class ManualLaneDetector:
         cv2.namedWindow(roi_window)
         cv2.setMouseCallback(roi_window, roi_click)
         
-        # Loop for roi point selection
         while len(roi_points) < 4:
             temp = roi_frame.copy()
-            # Draw lines and circles for feedback
             for idx, pt in enumerate(roi_points):
                 cv2.circle(temp, tuple(pt), 5, (0,0,255), -1)
                 if idx > 0:
                     cv2.line(temp, tuple(roi_points[idx-1]), tuple(pt), (255,0,0), 2)
-            # Optionally close the ROI for visualization
             if len(roi_points) == 4:
                 cv2.line(temp, tuple(roi_points[3]), tuple(roi_points[0]), (255,0,0), 2)
             cv2.imshow(roi_window, temp)
@@ -107,19 +100,52 @@ class ManualLaneDetector:
             return    
         
         self.roi = roi_points
-    
-        self.save(camera_name, video_path)
+
+        frame_shape = [frame.shape[0], frame.shape[1]]
+
+        import tkinter as tk
+        from tkinter import simpledialog
+
+        roi_length = None
+        root = tk.Tk()
+        root.withdraw()
+        while roi_length is None:
+            try:
+                roi_length_input = simpledialog.askstring(
+                    "ROI Length",
+                    "Bitte gebe die reale Länge der ROI (in Metern) ein:"
+                )
+                if roi_length_input is None:
+                    print("Abgebrochen.")
+                    return
+                roi_length = float(roi_length_input)
+            except Exception:
+                roi_length = None
+
+        self.save(camera_name, video_path, frame_shape, roi_length)
         
 
-    def save(self, camera_name, video_path):
+    def save(self, camera_name, video_path, frame_shape, roi_length):
         os.makedirs("cameras", exist_ok=True)
         output_path = os.path.join("cameras", f"{camera_name}_data.json")
+
+        saved_lanes = []
+        for idx, lane in enumerate(self.lanes):
+            if lane:
+                lane_data = {
+                    "id": idx + 1,
+                    "points": [list(p) for p in lane]
+                }
+                saved_lanes.append(lane_data)
+
         data = {
             "camera_name": camera_name,
             "video_path": video_path,
             "method": "manual",
             "roi": self.roi,
-            "lanes": [[list(p) for p in lane] for lane in self.lanes if lane]
+            "roi_length": roi_length,
+            "frame_shape": frame_shape,
+            "lanes": saved_lanes
         }
 
         with open(output_path, "w") as f:
