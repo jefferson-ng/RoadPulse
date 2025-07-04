@@ -88,10 +88,13 @@ class CameraCalibrationUI(QMainWindow):
         camera = self.cameras[index]
         dialog = OperationDialog(camera, self)
         if dialog.exec_() == QDialog.Accepted:
+            # Get the toggle state
+            enhancement_setting = dialog.enhancement_enabled
             self.start_operation(
-                camera, dialog.selected_mode, dialog.selected_csv)
+                camera, dialog.selected_mode, dialog.selected_csv, dialog.enhancement_enabled)
 
-    def start_operation(self, camera, mode, csv_file=None):
+    def start_operation(self, camera, mode, csv_file=None, enhancement_enabled=False):
+
         msg = QMessageBox()
         msg.setWindowTitle("Operation Started")
         msg.setText(f"Starting {mode} for:\n\n"
@@ -101,7 +104,7 @@ class CameraCalibrationUI(QMainWindow):
         if mode == "track":
             import vehicle_tracking
             vehicle_tracking.run_tracking_on_video(
-                camera['video_path'], enable_enhancement=True)
+                camera['video_path'], "models/yolo11l.pt", enable_enhancement=enhancement_enabled)
         elif mode == "speed":
             speedEstimator = SpeedEstimator(camera["camera_name"])
             if hasattr(speedEstimator, "lane_type") and speedEstimator.lane_type == "manual":
@@ -110,7 +113,7 @@ class CameraCalibrationUI(QMainWindow):
                     "Heatmap-Visualisierung ist nur mit automatischer Lane Detection verfügbar."
                 )
             speedEstimator.run_speed_estimation_on_video(
-                enable_enhancement=True)
+                enable_enhancement=enhancement_enabled)
         elif mode == "plot":
             if not csv_file:
                 QMessageBox.warning(
@@ -191,6 +194,61 @@ class OperationDialog(QDialog):
         ok_btn.clicked.connect(self.accept)
         cancel_btn.clicked.connect(self.reject)
         self.combo.setCurrentIndex(0)
+
+        # ADD: Enhancement toggle button
+        self.setup_enhancement_button()
+        layout.addWidget(self.enhancement_button)
+
+    def toggle_enhancement(self):
+        self.enhancement_enabled = not self.enhancement_enabled
+        self.update_button_style()
+
+    def setup_enhancement_button(self):
+        self.enhancement_button = QPushButton("✖️ Enhancement: OFF")
+        self.enhancement_enabled = False
+        self.enhancement_button.clicked.connect(self.toggle_enhancement)
+        self.update_button_style()
+
+    def update_button_style(self):
+        if self.enhancement_enabled:
+            self.enhancement_button.setText("🎨 Enhancement: ON")
+            self.enhancement_button.setStyleSheet("""
+                QPushButton {
+                background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
+                                                  stop: 0 #4CAF50, stop: 1 #45a049);
+                border: 2px solid #45a049;
+                border-radius: 8px;
+                color: white;
+                font-weight: bold;
+                font-size: 12px;
+                padding: 8px 16px;
+                min-height: 20px;
+                }
+                QPushButton:hover {
+                background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
+                                                  stop: 0 #5CBF60, stop: 1 #55b059);
+                }
+            """)
+        else:
+            self.enhancement_button.setText(
+                "✖️ Enhancement: OFF")
+            self.enhancement_button.setStyleSheet("""
+                QPushButton {
+                background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
+                                                  stop: 0 #f44336, stop: 1 #d32f2f);
+                border: 2px solid #d32f2f;
+                border-radius: 8px;
+                color: white;
+                font-weight: bold;
+                font-size: 12px;
+                padding: 8px 16px;
+                min-height: 20px;
+                }
+                QPushButton:hover {
+                background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
+                                                  stop: 0 #f66356, stop: 1 #e33f2f);
+                }
+            """)
 
     def on_operation_changed(self, idx):
         is_plot = (self.combo.currentIndex() == 2)
