@@ -420,7 +420,7 @@ if __name__ == "__main__":
             return info['url']
 
     # Initialize the adaptive system
-    adaptive_system = AdaptiveController("yolo11s.pt")
+    adaptive_system = AdaptiveController("models/yolo11s.pt")
 
     # Test with YouTube video
     youtube_url = 'https://www.youtube.com/watch?v=KBsqQez-O4w&t=11s'
@@ -457,7 +457,7 @@ if __name__ == "__main__":
             break
 
         # Process only first few frames for testing
-        if frame_count >= 10:
+        if frame_count >= 100:
             break
 
     cap.release()
