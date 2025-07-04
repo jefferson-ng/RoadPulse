@@ -22,94 +22,153 @@ class LaneDetector:
             print('Stream could not be opened')
             return None
         return frame
-    
+
     def annotate_lanes(self, camera_name, video_path):
         """
         Detects and annotates lanes using a self-trained model.
         Displays the detected lanes on the frame and allows the user to select which ones to save.
         After selection, the user can draw an ROI (4 points), which is also saved in JSON.
+        Also saves frame_shape and each selected lane as a list of [x, y] points (OpenCV format).
         """
         frame = self.get_frame(video_path)
         if frame is None:
             return
-        
-        # Detect lanes
-        results = self.model(frame, verbose=False)
 
-        # Extract lanes (polygons) from results of the model
+        results = self.model(frame, verbose=False)
         polygons = []
         if results and results[0].masks and results[0].masks.xy is not None:
             polygons = [poly.astype(np.int32) for poly in results[0].masks.xy]
-        
-        selected = [False] * len(polygons)
-        window_name = 'Select Lanes (Click to Toggle, ESC to finish)'
 
-        # Mouse click handler for lane selection
+        selected_order = []
+        window_name = 'Select Lanes'
+
         def click_event(event, x, y, flags, param):
             if event == cv2.EVENT_LBUTTONDOWN:
                 for i, poly in enumerate(polygons):
                     if cv2.pointPolygonTest(poly, (x, y), False) >= 0:
-                        selected[i] = not selected[i]
+                        if i in selected_order:
+                            selected_order.remove(i)
+                        else:
+                            selected_order.append(i)
 
         cv2.namedWindow(window_name)
         cv2.setMouseCallback(window_name, click_event)
 
-        # Show selected lanes and allow user to select them
-        while True:
+        selecting_lanes = True
+        while selecting_lanes:
             display = frame.copy()
             for i, poly in enumerate(polygons):
-                color = (0, 255, 0)
-                if selected[i]:
-                    cv2.fillPoly(display, [poly], color)
+                if i in selected_order:
+                    idx = selected_order.index(i) + 1
+                    cv2.fillPoly(display, [poly], (0, 255, 0))
+                    moments = cv2.moments(poly)
+                    if moments["m00"] != 0:
+                        cx = int(moments["m10"] / moments["m00"])
+                        cy = int(moments["m01"] / moments["m00"])
+                        cv2.putText(display, str(idx), (cx, cy), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 0, 0), 2)
                 else:
-                    cv2.polylines(display, [poly], isClosed=True, color=color, thickness=2)
+                    cv2.polylines(display, [poly], isClosed=True, color=(0, 255, 0), thickness=2)
+            tip_text = "Leftclick: Select/Deselect Lane | ESC: Cancel | Enter: Save Selection"
+            cv2.putText(display, tip_text, (30, display.shape[0]-20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2)
             cv2.imshow(window_name, display)
             key = cv2.waitKey(20) & 0xFF
             if key == 27:
-                break
+                cv2.destroyWindow(window_name)
+                return
+            elif key == 13:
+                selecting_lanes = False
         cv2.destroyAllWindows()
 
-        # Let user define ROI after lanes have been selected
         roi_points = []
         roi_window = "Draw ROI (4 clicks)"
         roi_frame = frame.copy()
+        input_mode = False
+        roi_length_input = ""
+        roi_length = None
+
         def roi_click(event, x, y, flags, param):
-            if event == cv2.EVENT_LBUTTONDOWN and len(roi_points) < 4:
+            if not input_mode and event == cv2.EVENT_LBUTTONDOWN and len(roi_points) < 4:
                 roi_points.append([int(x), int(y)])
 
         cv2.namedWindow(roi_window)
         cv2.setMouseCallback(roi_window, roi_click)
-        while len(roi_points) < 4:
+
+        while True:
             temp = roi_frame.copy()
-            # Draw lines and circles for feedback
             for idx, pt in enumerate(roi_points):
                 cv2.circle(temp, tuple(pt), 5, (0,0,255), -1)
                 if idx > 0:
                     cv2.line(temp, tuple(roi_points[idx-1]), tuple(pt), (255,0,0), 2)
-            # Optionally close the ROI for visualization
             if len(roi_points) == 4:
                 cv2.line(temp, tuple(roi_points[3]), tuple(roi_points[0]), (255,0,0), 2)
+            if input_mode:
+                cv2.putText(temp, f"ROI-Lenght in meters: {roi_length_input}_", (30, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0,0,255), 2)
+                roi_tip = "Numbers and . | Backspace: Delete | Enter: Save | ESC: Cancel"
+                cv2.putText(temp, roi_tip, (30, temp.shape[0]-20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2)
+            elif len(roi_points) < 4:
+                roi_tip = "Leftclick: Set Point | Z: Undo | ESC: Cancel"
+                cv2.putText(temp, roi_tip, (30, temp.shape[0]-20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2)
+            else:
+                roi_tip = "Enter: Close ROI and enter length | Z: Undo | ESC: Cancel"
+                cv2.putText(temp, roi_tip, (30, temp.shape[0]-20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2)
             cv2.imshow(roi_window, temp)
-            if cv2.waitKey(20) & 0xFF == 27:
-                break
+            key = cv2.waitKey(20) & 0xFF
+            if not input_mode:
+                if key == 27:
+                    cv2.destroyWindow(roi_window)
+                    return
+                elif key == ord('z') and roi_points:
+                    roi_points.pop()
+                elif key == 13 and len(roi_points) == 4:
+                    input_mode = True
+                    roi_length_input = ""
+            else:
+                if 48 <= key <= 57:
+                    roi_length_input += chr(key)
+                elif key == ord('.') or key == ord(','):
+                    if '.' not in roi_length_input and ',' not in roi_length_input:
+                        roi_length_input += '.'
+                elif key == 8:
+                    roi_length_input = roi_length_input[:-1]
+                elif key == 13:
+                    try:
+                        roi_length = float(roi_length_input.replace(',', '.'))
+                    except Exception:
+                        roi_length = None
+                    if roi_length is not None:
+                        break
+                    else:
+                        roi_length_input = ""
+                elif key == 27:
+                    cv2.destroyWindow(roi_window)
+                    return
         cv2.destroyWindow(roi_window)
 
-        if len(roi_points) != 4:
+        if len(roi_points) != 4 or roi_length is None:
             print("ROI was not properly selected.")
             return
 
-        # Save selected Polygons and ROI
-        saved_lanes = [polygons[i].tolist() for i, sel in enumerate(selected) if sel]
+        saved_lanes = []
+        for idx, poly_index in enumerate(selected_order):
+            lane_data = {
+                "id": idx + 1,
+                "points": polygons[poly_index].tolist()
+            }
+            saved_lanes.append(lane_data)
+
+        frame_shape = [frame.shape[0], frame.shape[1]]
+
         os.makedirs("cameras", exist_ok=True)
         output_path = f"cameras/{os.path.basename(camera_name)}_data.json"
         output_data = {
             "camera_name": camera_name,
             "video_path": video_path,
             "roi": roi_points,
+            "roi_length": roi_length,
             "method": "automatic",
+            "frame_shape": frame_shape,
             "lanes": saved_lanes,
         }
         with open(output_path, "w") as f:
             json.dump(output_data, f, indent=2)
-        print(f"Saved {len(saved_lanes)} lanes and ROI to {output_path}")
-
+        print(f"Saved {len(saved_lanes)} lanes, ROI, ROI length and frame_shape to {output_path}")

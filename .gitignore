@@ -47,3 +47,6 @@ yolo*
 *.avi
 archive/*
 cameras/
+speeds/
+plots/*
+images/*
