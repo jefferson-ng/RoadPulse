@@ -235,7 +235,7 @@ class AdaptiveController:
     Implements the iterative enhancement strategy with performance tracking.
     """
 
-    def __init__(self, model_path: str = "models/yolo11s.pt"):
+    def __init__(self, model_path: str = "models/yolo11n.pt", max_steps: int = 3):
         self.quality_analyzer = QualityAnalyzer()
         self.enhancement_manager = EnhancementManager()
         self.performance_evaluator = PerformanceEvaluator()
@@ -244,7 +244,7 @@ class AdaptiveController:
         self.model = YOLO(model_path)
 
         # Enhancement constraints
-        self.max_enhancement_steps = 3
+        self.max_enhancement_steps = max_steps
         # Minimum improvement to consider enhancement beneficial
         self.min_confidence_improvement = 0.01
 

@@ -230,7 +230,7 @@ class SpeedEstimator:
                 color = (0, 0, 255)
             return status, color, avg_speed
 
-    def run_speed_estimation_on_video(self, history_interval=10):
+    def run_speed_estimation_on_video(self, history_interval=10, enable_enhancement: bool = False):
         HEAT_THRESHOLDS = [50, 100]
         SPEED_THRESHOLDS = [20, 50]
         cap = cv2.VideoCapture(self.video_path)
@@ -249,7 +249,8 @@ class SpeedEstimator:
             if not ret:
                 print('Stream ended.')
                 break
-            results = self.vehicleTracker.track_vehicles_in_frame(frame)
+            results = self.vehicleTracker.track_vehicles_in_frame(
+                frame, enable_enhancement)
             assignments = []
             speeds_per_lane = {lane_id: [] for lane_id in self.lane_ids}
             for det in results['current_detections']:
