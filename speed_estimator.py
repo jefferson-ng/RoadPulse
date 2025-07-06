@@ -232,7 +232,7 @@ class SpeedEstimator:
 
     def run_speed_estimation_on_video(self, history_interval=10, enable_enhancement: bool = False):
         HEAT_THRESHOLDS = [50, 100]
-        SPEED_THRESHOLDS = [10, 70]
+        SPEED_THRESHOLDS = [10, 60]
         cap = cv2.VideoCapture(self.video_path)
         if not cap.isOpened():
             print("Stream could not be opened.")
@@ -308,7 +308,7 @@ class SpeedEstimator:
 
     def estimate_speed(self, results, history_interval=10, fps=30):
         HEAT_THRESHOLDS = [50, 100]
-        SPEED_THRESHOLDS = [10, 70]
+        SPEED_THRESHOLDS = [10, 60]
         assignments = []
         speeds_per_lane = {lane_id: [] for lane_id in self.lane_ids}
         output = []

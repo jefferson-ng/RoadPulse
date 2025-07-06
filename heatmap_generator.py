@@ -18,8 +18,10 @@ class HeatmapGenerator:
         lanes = data["lanes"]
         if isinstance(lanes[0], dict):
             self.lane_polygons = [lane["points"] for lane in lanes]
+            self.lane_ids = [lane["id"] for lane in lanes]
         else:
             self.lane_polygons = lanes
+            self.lane_ids = list(range(len(lanes)))
 
         self.num_lanes = len(self.lane_polygons)
         self.frame_shape = tuple(data["frame_shape"])  # (height, width)
@@ -43,17 +45,17 @@ class HeatmapGenerator:
         for idx in range(self.num_lanes):
             self.lane_heatmaps[idx] *= self.decay_factor
 
-        for bbox, lane_idx in assignments:
-            if not (0 <= lane_idx < self.num_lanes):
-                continue  # Ungültiger Lane-Index
+        for bbox, lane_id in assignments:
+            if lane_id not in self.lane_ids:
+                continue
+            idx = self.lane_ids.index(lane_id)
             x1, y1, x2, y2 = map(int, bbox)
             y1c, y2c = max(0, y1), min(self.frame_shape[0], y2)
             x1c, x2c = max(0, x1), min(self.frame_shape[1], x2)
             if y2c <= y1c or x2c <= x1c:
                 continue  # Leere Box
-            # Boxfläche nur in der Lane erhöhen!
-            submask = self.lane_masks[lane_idx][y1c:y2c, x1c:x2c]
-            self.lane_heatmaps[lane_idx][y1c:y2c, x1c:x2c] += submask*2
+            submask = self.lane_masks[idx][y1c:y2c, x1c:x2c]
+            self.lane_heatmaps[idx][y1c:y2c, x1c:x2c] += submask * 2
 
     def get_heatmap(self, lane_idx=None, color=True):
         """
