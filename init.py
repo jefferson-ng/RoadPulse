@@ -12,6 +12,7 @@ from speed_estimator import SpeedEstimator
 from manual_lane_detction import ManualLaneDetector
 from plotter import TrafficPlotter
 
+
 class CameraCalibrationUI(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -30,7 +31,8 @@ class CameraCalibrationUI(QMainWindow):
         self.main_layout = QVBoxLayout()
         self.title_label = QLabel("Camera Calibration Manager")
         self.title_label.setAlignment(Qt.AlignCenter)
-        self.title_label.setStyleSheet("font-size: 20px; font-weight: bold; margin-bottom: 15px;")
+        self.title_label.setStyleSheet(
+            "font-size: 20px; font-weight: bold; margin-bottom: 15px;")
         self.camera_list = QListWidget()
         self.camera_list.setStyleSheet("font-size: 14px;")
         self.camera_list.itemDoubleClicked.connect(self.on_camera_selected)
@@ -40,10 +42,12 @@ class CameraCalibrationUI(QMainWindow):
         self.calibrate_btn.setStyleSheet("font-size: 14px; padding: 8px;")
         self.calibrate_btn.clicked.connect(self.calibrate_new_camera)
         self.delete_btn = QPushButton("🗑️ Delete Calibration")
-        self.delete_btn.setStyleSheet("font-size: 14px; padding: 8px; background-color: #ffcccc;")
+        self.delete_btn.setStyleSheet(
+            "font-size: 14px; padding: 8px; background-color: #ffcccc;")
         self.delete_btn.clicked.connect(self.delete_calibration)
         self.exit_btn = QPushButton("🚪 Exit")
-        self.exit_btn.setStyleSheet("font-size: 14px; padding: 8px; background-color: #ff9999;")
+        self.exit_btn.setStyleSheet(
+            "font-size: 14px; padding: 8px; background-color: #ff9999;")
         self.exit_btn.clicked.connect(self.close)
         self.button_layout.addWidget(self.calibrate_btn)
         self.button_layout.addWidget(self.delete_btn)
@@ -84,9 +88,13 @@ class CameraCalibrationUI(QMainWindow):
         camera = self.cameras[index]
         dialog = OperationDialog(camera, self)
         if dialog.exec_() == QDialog.Accepted:
-            self.start_operation(camera, dialog.selected_mode, dialog.selected_csv)
+            # Get the toggle state
+            enhancement_setting = dialog.enhancement_enabled
+            self.start_operation(
+                camera, dialog.selected_mode, dialog.selected_csv, dialog.enhancement_enabled)
 
-    def start_operation(self, camera, mode, csv_file=None):
+    def start_operation(self, camera, mode, csv_file=None, enhancement_enabled=False):
+
         msg = QMessageBox()
         msg.setWindowTitle("Operation Started")
         msg.setText(f"Starting {mode} for:\n\n"
@@ -95,7 +103,8 @@ class CameraCalibrationUI(QMainWindow):
         msg.exec_()
         if mode == "track":
             import vehicle_tracking
-            vehicle_tracking.run_tracking_on_video(camera['video_path'])
+            vehicle_tracking.run_tracking_on_video(
+                camera['video_path'], "models/yolo11l.pt", enable_enhancement=enhancement_enabled)
         elif mode == "speed":
             speedEstimator = SpeedEstimator(camera["camera_name"])
             if hasattr(speedEstimator, "lane_type") and speedEstimator.lane_type == "manual":
@@ -103,10 +112,12 @@ class CameraCalibrationUI(QMainWindow):
                     self, "Heatmap Info",
                     "Heatmap-Visualisierung ist nur mit automatischer Lane Detection verfügbar."
                 )
-            speedEstimator.run_speed_estimation_on_video()
+            speedEstimator.run_speed_estimation_on_video(
+                enable_enhancement=enhancement_enabled)
         elif mode == "plot":
             if not csv_file:
-                QMessageBox.warning(self, "No Results", f"No result CSV file selected for camera {camera['camera_name']}.")
+                QMessageBox.warning(
+                    self, "No Results", f"No result CSV file selected for camera {camera['camera_name']}.")
                 return
             plotter = TrafficPlotter()
             plotter.plot_lane_stats(camera["camera_name"], csv_file)
@@ -144,7 +155,9 @@ class CameraCalibrationUI(QMainWindow):
                 self.load_camera_data()
                 self.update_camera_list()
             except Exception as e:
-                QMessageBox.critical(self, "Error", f"Failed to delete:\n{str(e)}")
+                QMessageBox.critical(
+                    self, "Error", f"Failed to delete:\n{str(e)}")
+
 
 class OperationDialog(QDialog):
     def __init__(self, camera, parent=None):
@@ -156,7 +169,8 @@ class OperationDialog(QDialog):
         label = QLabel("Select operation:")
         layout.addWidget(label)
         self.combo = QComboBox()
-        self.combo.addItems(["Object Tracking", "Speed Estimation", "Plot Lane Stats"])
+        self.combo.addItems(
+            ["Vehicle Tracking & Stats", "Speed Estimation", "Plot Lane Stats"])
         layout.addWidget(self.combo)
         self.combo.currentIndexChanged.connect(self.on_operation_changed)
         self.csv_label = QLabel("Select a result run to plot:")
@@ -167,7 +181,8 @@ class OperationDialog(QDialog):
         layout.addWidget(self.csv_list)
         camera_name = camera["camera_name"]
         runs_dir = os.path.join("speeds", camera_name)
-        csv_files = sorted([f for f in os.listdir(runs_dir) if f.endswith('.csv')]) if os.path.exists(runs_dir) else []
+        csv_files = sorted([f for f in os.listdir(runs_dir) if f.endswith(
+            '.csv')]) if os.path.exists(runs_dir) else []
         for csv in csv_files:
             self.csv_list.addItem(csv)
         btn_layout = QHBoxLayout()
@@ -180,20 +195,78 @@ class OperationDialog(QDialog):
         cancel_btn.clicked.connect(self.reject)
         self.combo.setCurrentIndex(0)
 
+        # ADD: Enhancement toggle button
+        self.setup_enhancement_button()
+        layout.addWidget(self.enhancement_button)
+
+    def toggle_enhancement(self):
+        self.enhancement_enabled = not self.enhancement_enabled
+        self.update_button_style()
+
+    def setup_enhancement_button(self):
+        self.enhancement_button = QPushButton("✖️ Enhancement: OFF")
+        self.enhancement_enabled = False
+        self.enhancement_button.clicked.connect(self.toggle_enhancement)
+        self.update_button_style()
+
+    def update_button_style(self):
+        if self.enhancement_enabled:
+            self.enhancement_button.setText("🎨 Enhancement: ON")
+            self.enhancement_button.setStyleSheet("""
+                QPushButton {
+                background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
+                                                  stop: 0 #4CAF50, stop: 1 #45a049);
+                border: 2px solid #45a049;
+                border-radius: 8px;
+                color: white;
+                font-weight: bold;
+                font-size: 12px;
+                padding: 8px 16px;
+                min-height: 20px;
+                }
+                QPushButton:hover {
+                background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
+                                                  stop: 0 #5CBF60, stop: 1 #55b059);
+                }
+            """)
+        else:
+            self.enhancement_button.setText(
+                "✖️ Enhancement: OFF")
+            self.enhancement_button.setStyleSheet("""
+                QPushButton {
+                background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
+                                                  stop: 0 #f44336, stop: 1 #d32f2f);
+                border: 2px solid #d32f2f;
+                border-radius: 8px;
+                color: white;
+                font-weight: bold;
+                font-size: 12px;
+                padding: 8px 16px;
+                min-height: 20px;
+                }
+                QPushButton:hover {
+                background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
+                                                  stop: 0 #f66356, stop: 1 #e33f2f);
+                }
+            """)
+
     def on_operation_changed(self, idx):
         is_plot = (self.combo.currentIndex() == 2)
         self.csv_label.setVisible(is_plot)
         self.csv_list.setVisible(is_plot)
 
     def accept(self):
-        self.selected_mode = ["track", "speed", "plot"][self.combo.currentIndex()]
+        self.selected_mode = ["track", "speed",
+                              "plot"][self.combo.currentIndex()]
         if self.selected_mode == "plot":
             selected = self.csv_list.currentItem()
             if not selected:
-                QMessageBox.warning(self, "No run selected", "Please select a result run to plot.")
+                QMessageBox.warning(self, "No run selected",
+                                    "Please select a result run to plot.")
                 return
             self.selected_csv = selected.text()
         super().accept()
+
 
 class CalibrateDialog(QDialog):
     def __init__(self, parent=None):
@@ -240,12 +313,14 @@ class CalibrateDialog(QDialog):
         name = self.name_input.text().strip()
         method = self.method_combo.currentText()
         if not video or not name:
-            QMessageBox.warning(self, "Missing Information", "Please enter both a video path and camera name.")
+            QMessageBox.warning(self, "Missing Information",
+                                "Please enter both a video path and camera name.")
             return
         self.video_path = video
         self.camera_name = name
         self.method = method
         super().accept()
+
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)

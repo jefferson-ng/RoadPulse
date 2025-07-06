@@ -15,14 +15,16 @@ Key Features:
 
 """
 
-import cv2
-import numpy as np
-from ultralytics import YOLO
-from typing import Dict, List, Tuple, Optional, Any
-from dataclasses import dataclass, field
-from enum import Enum
-import json
+
 import os
+import cv2
+import json
+import numpy as np
+from enum import Enum
+from ultralytics import YOLO
+from dataclasses import dataclass, field
+from typing import Dict, List, Tuple, Optional, Any
+from adaptive_enhancement_system import AdaptiveController
 
 
 class VehicleType(Enum):
@@ -109,7 +111,7 @@ class VehicleTracker:
     - Frames from UI applications
     """
 
-    def __init__(self, model_path: str = "models/yolo11n.pt", confidence_threshold: float = 0.6):
+    def __init__(self, model_path: str = "models/yolo11s.pt", confidence_threshold: float = 0.4, enable_enhancement: bool = True):
         """
         Initialize the vehicle tracker with model and parameters.
 
@@ -124,6 +126,10 @@ class VehicleTracker:
         # Initialize tracking state
         self.tracking_state = VehicleTrackingState()
 
+        if enable_enhancement:
+            self.enhancement_controller = AdaptiveController(
+                model_path="models/yolo11n.pt", max_steps=1)
+
         # Define which YOLO classes we want to track
         self.target_classes = [
             vehicle_type.value for vehicle_type in VehicleType]
@@ -132,7 +138,7 @@ class VehicleTracker:
         print(f"📊 Tracking classes: {[vt.name for vt in VehicleType]}")
         print(f"🎯 Confidence threshold: {confidence_threshold}")
 
-    def track_vehicles_in_frame(self, frame: np.ndarray, frame_timestamp: Optional[int] = None) -> Dict[str, Any]:
+    def track_vehicles_in_frame(self, frame: np.ndarray, frame_timestamp: Optional[int] = None, enable_enhancement: bool = False) -> Dict[str, Any]:
         """
         Process a single frame to detect and track vehicles.
 
@@ -145,6 +151,7 @@ class VehicleTracker:
         Args:
             frame: Input image frame (BGR format)
             frame_timestamp: Optional timestamp/frame number for tracking
+            enable_enhancement: Toogle parameter to activate the adaptive frame enhancer
 
         Returns:
             Dictionary containing:
@@ -154,10 +161,23 @@ class VehicleTracker:
             - tracking_ids: Current active tracking IDs per type
             - frame_info: Processing metadata
         """
+        # Step 0: Frame enhancement
+        if self.enhancement_controller is not None and enable_enhancement:
+            try:
+                enhanced_frame, _ = self.enhancement_controller.process_frame_lightweight(
+                    frame)
+                processing_frame = enhanced_frame
+            except Exception as e:
+                print(
+                    f"⚠️ Enhancement failed: {e} , defaulting to original frame")
+                processing_frame = frame
+        else:
+            processing_frame = frame
 
         # Step 1: Run YOLO detection and tracking
+
         results = self.model.track(
-            frame,
+            processing_frame,
             tracker="botsort.yaml",    # Use BoT-SORT tracker for better performance
             verbose=False,             # Suppress YOLO logging
             persist=True,              # Maintain tracking across frames
@@ -373,8 +393,9 @@ class VehicleTracker:
 # =========================================
 
 def track_vehicles_in_single_frame(frame: np.ndarray,
-                                   model_path: str = "models/yolo11n.pt",
-                                   confidence_threshold: float = 0.3) -> Dict[str, Any]:
+                                   model_path: str = "models/yolo11s.pt",
+                                   confidence_threshold: float = 0.6,
+                                   enable_enhancement: bool = False) -> Dict[str, Any]:
     """
     Convenience function to track vehicles in a single frame.
 
@@ -385,18 +406,20 @@ def track_vehicles_in_single_frame(frame: np.ndarray,
         frame: Input image frame
         model_path: Path to YOLO model
         confidence_threshold: Minimum detection confidence
+        enable_enhancement: Toogle parameter to activate the adaptive frame enhancer
 
     Returns:
         Tracking results dictionary
     """
     tracker = VehicleTracker(model_path, confidence_threshold)
-    return tracker.track_vehicles_in_frame(frame)
+    return tracker.track_vehicles_in_frame(frame, enable_enhancement)
 
 
 def run_tracking_on_video(video_path: str,
-                          model_path: str = "models/yolo11n.pt",
+                          model_path: str = "models/yolo11s.pt",
                           display_results: bool = True,
-                          max_frames: Optional[int] = None) -> VehicleTracker:
+                          max_frames: Optional[int] = None,
+                          enable_enhancement: bool = False) -> VehicleTracker:
     """
     Run vehicle tracking on a complete video file.
 
@@ -408,6 +431,7 @@ def run_tracking_on_video(video_path: str,
         model_path: Path to YOLO model file
         display_results: Whether to show real-time visualization
         max_frames: Maximum frames to process (None for entire video)
+        enable_enhancement: Toogle parameter to activate the adaptive frame enhancer
 
     Returns:
         VehicleTracker instance with complete tracking state
@@ -429,6 +453,11 @@ def run_tracking_on_video(video_path: str,
     # Initialize tracker
     tracker = VehicleTracker(model_path)
 
+    if enable_enhancement:
+        print("="*30)
+        print("🎨 Adaptive enhancement enabled!")
+        print("="*30)
+
     frame_count = 0
 
     try:
@@ -441,7 +470,8 @@ def run_tracking_on_video(video_path: str,
             frame_count += 1
 
             # Process frame through tracker
-            tracking_data = tracker.track_vehicles_in_frame(frame, frame_count)
+            tracking_data = tracker.track_vehicles_in_frame(
+                frame, frame_count, enable_enhancement)
 
             # Display results if requested
             if display_results:
@@ -573,15 +603,16 @@ if __name__ == "__main__":
     print("🚀 Starting vehicle tracking demonstration...")
 
     # Replace with your video path
-    video_path = "test_video.mp4"
+    video_path = "videos/test_video3.mp4"
 
     try:
         # Run tracking on video with visualization
         tracker = run_tracking_on_video(
             video_path=video_path,
-            model_path="models/yolo11n.pt",
+            model_path="models/yolo11l.pt",
             display_results=True,
-            max_frames=1000  # Process first 100 frames for demo
+            max_frames=1000,  # Process first 100 frames for demo
+            enable_enhancement=False
         )
 
         # Get final statistics

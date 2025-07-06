@@ -13,8 +13,10 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from plotter import TrafficPlotter
 
+
 class SpeedEstimator:
     """ Class to estimate vehicle speeds and manage lane data for a specific camera. """
+
     def __init__(self, camera_name):
         """ 
         Initialize the SpeedEstimator with camera-specific data.
@@ -28,7 +30,7 @@ class SpeedEstimator:
         lane_file = os.path.join(self.cameras_dir, f"{camera_name}_data.json")
         with open(lane_file, "r") as f:
             data = json.load(f)
-        
+
         self.lane_type = data.get("method", "automatic")
         self.lane_polygons = []
         self.lane_lines = []
@@ -45,14 +47,16 @@ class SpeedEstimator:
                 self.lane_lines = data["lanes"]
             else:
                 self.lane_polygons = data["lanes"]
-            self.lane_ids = list(range(1, len(self.lane_polygons) + 1)) if self.lane_type == "automatic" else list(range(1, len(self.lane_lines) + 1))
+            self.lane_ids = list(range(1, len(self.lane_polygons) + 1)
+                                 ) if self.lane_type == "automatic" else list(range(1, len(self.lane_lines) + 1))
         self.video_path = data["video_path"]
         self.roi = data["roi"]
         self.roi_length = data["roi_length"]
         self.num_lanes = len(self.lane_ids)
         self.total_width = self.num_lanes * self.lane_width
         if self.lane_type == "automatic":
-            self.heatmap_gen = HeatmapGenerator(self.camera_name, lane_data_dir=self.cameras_dir, decay_factor=0.995)
+            self.heatmap_gen = HeatmapGenerator(
+                self.camera_name, lane_data_dir=self.cameras_dir, decay_factor=0.995)
         else:
             self.heatmap_gen = None
         self.world_points = np.array([
@@ -98,7 +102,8 @@ class SpeedEstimator:
                     line_vec = p2 - p1
                     if np.linalg.norm(line_vec) == 0:
                         continue
-                    proj = np.dot(p - p1, line_vec) / np.dot(line_vec, line_vec)
+                    proj = np.dot(p - p1, line_vec) / \
+                        np.dot(line_vec, line_vec)
                     proj = np.clip(proj, 0, 1)
                     closest = p1 + proj * line_vec
                     dist = np.linalg.norm(closest - p)
@@ -125,7 +130,8 @@ class SpeedEstimator:
             if speed is not None:
                 label += f" | {int(round(speed))} km/h"
             cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
-            cv2.putText(frame, label, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+            cv2.putText(frame, label, (x1, y1 - 10),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
         return frame
 
     def pixel_to_world(self, pt):
@@ -150,7 +156,8 @@ class SpeedEstimator:
                 self.type_history[track_id] = vehicle_type
         if self.is_in_roi(bottom_center):
             if track_id is not None:
-                history = self.position_history.setdefault(track_id, deque(maxlen=history_interval + 1))
+                history = self.position_history.setdefault(
+                    track_id, deque(maxlen=history_interval + 1))
                 history.append((world_center, self.frame_num))
                 if len(history) > 1:
                     old_pos, old_frame = history[0]
@@ -161,12 +168,15 @@ class SpeedEstimator:
                         dist = np.sqrt(dx**2 + dy**2)
                         speed = dist / dt
                         speed_kmh = speed * 3.6
-                        speeds = self.speed_history.setdefault(track_id, deque(maxlen=history_interval))
+                        speeds = self.speed_history.setdefault(
+                            track_id, deque(maxlen=history_interval))
                         speeds.append(speed_kmh)
                         if len(speeds) > 4:
-                            det['speed_kmh'] = int(round(statistics.median(speeds)))
+                            det['speed_kmh'] = int(
+                                round(statistics.median(speeds)))
                             if self.start_time is not None:
-                                elapsed = timedelta(seconds=(self.frame_num / fps))
+                                elapsed = timedelta(
+                                    seconds=(self.frame_num / fps))
                                 self.track_timestamp[track_id] = self.start_time + elapsed
                         else:
                             det['speed_kmh'] = None
@@ -220,14 +230,15 @@ class SpeedEstimator:
                 color = (0, 0, 255)
             return status, color, avg_speed
 
-    def run_speed_estimation_on_video(self, history_interval=10):
+    def run_speed_estimation_on_video(self, history_interval=10, enable_enhancement: bool = False):
         HEAT_THRESHOLDS = [50, 100]
         SPEED_THRESHOLDS = [10, 70]
         cap = cv2.VideoCapture(self.video_path)
         if not cap.isOpened():
             print("Stream could not be opened.")
             return
-        w, h, fps = (int(cap.get(x)) for x in (cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT, cv2.CAP_PROP_FPS))
+        w, h, fps = (int(cap.get(x)) for x in (
+            cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT, cv2.CAP_PROP_FPS))
         delay = int(1000 / fps)
         show_heatmap = False
         self.start_time = datetime.now()
@@ -238,11 +249,13 @@ class SpeedEstimator:
             if not ret:
                 print('Stream ended.')
                 break
-            results = self.vehicleTracker.track_vehicles_in_frame(frame)
+            results = self.vehicleTracker.track_vehicles_in_frame(
+                frame, enable_enhancement)
             assignments = []
             speeds_per_lane = {lane_id: [] for lane_id in self.lane_ids}
             for det in results['current_detections']:
-                lane_id, speed_kmh = self.update_detection_and_histories(det, history_interval, fps)
+                lane_id, speed_kmh = self.update_detection_and_histories(
+                    det, history_interval, fps)
                 if lane_id is not None:
                     x1, y1, x2, y2 = det['bbox']
                     assignments.append(([x1, y1, x2, y2], lane_id))
@@ -250,12 +263,15 @@ class SpeedEstimator:
                         speeds_per_lane[lane_id].append(speed_kmh)
             self.update_heatmap(assignments)
             vis_frame = frame.copy()
-            vis_frame = self.draw_detections(vis_frame, results['current_detections'])
+            vis_frame = self.draw_detections(
+                vis_frame, results['current_detections'])
             for idx, lane_id in enumerate(self.lane_ids):
-                status, color, avg_speed = self.get_lane_status(lane_id, speeds_per_lane, HEAT_THRESHOLDS, SPEED_THRESHOLDS)
+                status, color, avg_speed = self.get_lane_status(
+                    lane_id, speeds_per_lane, HEAT_THRESHOLDS, SPEED_THRESHOLDS)
                 label = f"Lane {lane_id}: {status} ({int(avg_speed)} km/h)"
                 pos = (vis_frame.shape[1] - 400, 30 + idx * 40)
-                cv2.putText(vis_frame, label, pos, cv2.FONT_HERSHEY_SIMPLEX, 1.0, color, 3)
+                cv2.putText(vis_frame, label, pos,
+                            cv2.FONT_HERSHEY_SIMPLEX, 1.0, color, 3)
             # ----- SHOW HINTS ON FRAME -----
             bottom_tip = ""
             if self.lane_type == "automatic" and self.heatmap_gen is not None:
@@ -268,7 +284,7 @@ class SpeedEstimator:
             cv2.putText(
                 vis_frame, bottom_tip,
                 (30, vis_frame.shape[0]-20),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2
             )
             # --------------------------------
             if show_heatmap and self.lane_type == "automatic" and self.heatmap_gen is not None:
@@ -290,7 +306,6 @@ class SpeedEstimator:
         cap.release()
         cv2.destroyAllWindows()
 
-
     def estimate_speed(self, results, history_interval=10, fps=30):
         HEAT_THRESHOLDS = [50, 100]
         SPEED_THRESHOLDS = [10, 70]
@@ -298,7 +313,8 @@ class SpeedEstimator:
         speeds_per_lane = {lane_id: [] for lane_id in self.lane_ids}
         output = []
         for det in results['current_detections']:
-            lane_id, speed_kmh = self.update_detection_and_histories(det, history_interval, fps)
+            lane_id, speed_kmh = self.update_detection_and_histories(
+                det, history_interval, fps)
             if lane_id is not None:
                 x1, y1, x2, y2 = det['bbox']
                 assignments.append(([x1, y1, x2, y2], lane_id))
@@ -314,21 +330,25 @@ class SpeedEstimator:
     def save_final_speeds(self, base_dir="speeds"):
         cam_dir = os.path.join(base_dir, self.camera_name)
         os.makedirs(cam_dir, exist_ok=True)
-        existing = [f for f in os.listdir(cam_dir) if re.match(r'run\d+\.csv', f)]
+        existing = [f for f in os.listdir(
+            cam_dir) if re.match(r'run\d+\.csv', f)]
         numbers = [int(re.findall(r'run(\d+)\.csv', f)[0]) for f in existing]
         next_run = 1 if not numbers else max(numbers) + 1
         filename = os.path.join(cam_dir, f"run{next_run}.csv")
         with open(filename, "w", newline="") as f:
             writer = csv.writer(f)
-            writer.writerow(["id", "type", "lane", "median_speed", "timestamp"])
+            writer.writerow(
+                ["id", "type", "lane", "median_speed", "timestamp"])
             for track_id, speeds in self.speed_history.items():
                 if len(speeds) > 0:
                     median_speed = int(round(statistics.median(speeds)))
                     last_lane = self.lane_history.get(track_id, None)
                     last_type = self.type_history.get(track_id, None)
                     ts = self.track_timestamp.get(track_id, None)
-                    ts_str = ts.strftime('%Y-%m-%d %H:%M:%S') if ts is not None else ""
-                    writer.writerow([track_id, last_type, last_lane, median_speed, ts_str])
+                    ts_str = ts.strftime(
+                        '%Y-%m-%d %H:%M:%S') if ts is not None else ""
+                    writer.writerow(
+                        [track_id, last_type, last_lane, median_speed, ts_str])
         print(f"Saved {len(self.speed_history)} vehicle records to {filename}")
 
         plotter = TrafficPlotter()
