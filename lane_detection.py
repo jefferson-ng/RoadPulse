@@ -21,6 +21,7 @@ class LaneDetector:
         if not ret:
             print('Stream could not be opened')
             return None
+        resized_frame = cv2.resize(frame, (640, 640))
         return frame
 
     def annotate_lanes(self, camera_name, video_path):
@@ -69,7 +70,8 @@ class LaneDetector:
                 else:
                     cv2.polylines(display, [poly], isClosed=True, color=(0, 255, 0), thickness=2)
             tip_text = "Leftclick: Select/Deselect Lane | ESC: Cancel | Enter: Save Selection"
-            cv2.putText(display, tip_text, (30, display.shape[0]-20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2)
+            scale = max(display.shape[1], display.shape[0]) / 1280
+            cv2.putText(display, tip_text, (int(display.shape[1]*0.02), int(display.shape[0]*0.97)), cv2.FONT_HERSHEY_SIMPLEX, scale, (255,255,255), 2)
             cv2.imshow(window_name, display)
             key = cv2.waitKey(20) & 0xFF
             if key == 27:
@@ -101,16 +103,17 @@ class LaneDetector:
                     cv2.line(temp, tuple(roi_points[idx-1]), tuple(pt), (255,0,0), 2)
             if len(roi_points) == 4:
                 cv2.line(temp, tuple(roi_points[3]), tuple(roi_points[0]), (255,0,0), 2)
+            scale = max(temp.shape[1], temp.shape[0]) / 1280
             if input_mode:
-                cv2.putText(temp, f"ROI-Lenght in meters: {roi_length_input}_", (30, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0,0,255), 2)
+                cv2.putText(temp, f"ROI-Lenght in meters: {roi_length_input}_", (int(temp.shape[1]*0.02), int(temp.shape[0]*0.05)), cv2.FONT_HERSHEY_SIMPLEX, scale*1.2, (0,0,255), 2)
                 roi_tip = "Numbers and . | Backspace: Delete | Enter: Save | ESC: Cancel"
-                cv2.putText(temp, roi_tip, (30, temp.shape[0]-20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2)
+                cv2.putText(temp, roi_tip, (int(temp.shape[1]*0.02), int(temp.shape[0]*0.97)), cv2.FONT_HERSHEY_SIMPLEX, scale, (255,255,255), 2)
             elif len(roi_points) < 4:
                 roi_tip = "Leftclick: Set Point | Z: Undo | ESC: Cancel"
-                cv2.putText(temp, roi_tip, (30, temp.shape[0]-20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2)
+                cv2.putText(temp, roi_tip, (int(temp.shape[1]*0.02), int(temp.shape[0]*0.97)), cv2.FONT_HERSHEY_SIMPLEX, scale, (255,255,255), 2)
             else:
                 roi_tip = "Enter: Close ROI and enter length | Z: Undo | ESC: Cancel"
-                cv2.putText(temp, roi_tip, (30, temp.shape[0]-20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2)
+                cv2.putText(temp, roi_tip, (int(temp.shape[1]*0.02), int(temp.shape[0]*0.97)), cv2.FONT_HERSHEY_SIMPLEX, scale, (255,255,255), 2)
             cv2.imshow(roi_window, temp)
             key = cv2.waitKey(20) & 0xFF
             if not input_mode:

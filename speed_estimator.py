@@ -230,7 +230,7 @@ class SpeedEstimator:
                 color = (0, 0, 255)
             return status, color, avg_speed
 
-    def run_speed_estimation_on_video(self, history_interval=10, enable_enhancement: bool = False):
+    def run_speed_estimation_on_video(self, history_interval=5, enable_enhancement: bool = False):
         HEAT_THRESHOLDS = [50, 100]
         SPEED_THRESHOLDS = [10, 60]
         cap = cv2.VideoCapture(self.video_path)
@@ -306,7 +306,7 @@ class SpeedEstimator:
         cap.release()
         cv2.destroyAllWindows()
 
-    def estimate_speed(self, results, history_interval=10, fps=30):
+    def estimate_speed(self, results, history_interval=5, fps=30):
         HEAT_THRESHOLDS = [50, 100]
         SPEED_THRESHOLDS = [10, 60]
         assignments = []
