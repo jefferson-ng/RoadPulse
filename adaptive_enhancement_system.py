@@ -164,14 +164,15 @@ class EnhancementManager:
 
     def _fix_darkness(self, frame: np.ndarray) -> np.ndarray:
         """Apply CLAHE (Contrast Limited Adaptive Histogram Equalization) for darkness"""
-        lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
-        l_channel, a_channel, b_channel = cv2.split(lab)
+        # lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
+        # l_channel, a_channel, b_channel = cv2.split(lab)
 
-        clahe = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(8, 8))
-        enhanced_l = clahe.apply(l_channel)
+        # clahe = cv2.createCLAHE(clipLimit=5.0, tileGridSize=(4, 4))
+        # enhanced_l = clahe.apply(l_channel)
 
-        enhanced_lab = cv2.merge((enhanced_l, a_channel, b_channel))
-        return cv2.cvtColor(enhanced_lab, cv2.COLOR_LAB2BGR)
+        # enhanced_lab = cv2.merge((enhanced_l, a_channel, b_channel))
+        # return cv2.cvtColor(enhanced_lab, cv2.COLOR_LAB2BGR)
+        return cv2.convertScaleAbs(frame, alpha=1.0, beta=40)
 
     def _fix_brightness(self, frame: np.ndarray) -> np.ndarray:
         """Apply gamma correction for overexposed images"""
@@ -425,7 +426,8 @@ if __name__ == "__main__":
     # Test with YouTube video
     youtube_url = 'https://www.youtube.com/watch?v=KBsqQez-O4w&t=11s'
     stream_url = get_youtube_stream_url(youtube_url)
-    cap = cv2.VideoCapture(stream_url)
+    video_path = "videos/test_video2.mp4"
+    cap = cv2.VideoCapture(video_path)
 
     if not cap.isOpened():
         print("[ERROR] Could not open video stream")
@@ -457,7 +459,7 @@ if __name__ == "__main__":
             break
 
         # Process only first few frames for testing
-        if frame_count >= 100:
+        if frame_count >= 10:
             break
 
     cap.release()
