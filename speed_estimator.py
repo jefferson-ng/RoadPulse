@@ -299,7 +299,7 @@ class SpeedEstimator:
             enable_enhancement (bool): Use enhancement.
         """
         HEAT_THRESHOLDS = [50, 100]
-        SPEED_THRESHOLDS = [10, 60]
+        SPEED_THRESHOLDS = [30, 70]
         cap = cv2.VideoCapture(self.video_path)
         if not cap.isOpened():
             print("Stream could not be opened.")
@@ -384,7 +384,7 @@ class SpeedEstimator:
             list: List of (track_id, speed_kmh).
         """
         HEAT_THRESHOLDS = [50, 100]
-        SPEED_THRESHOLDS = [10, 60]
+        SPEED_THRESHOLDS = [30, 70]
         assignments = []
         speeds_per_lane = {lane_id: [] for lane_id in self.lane_ids}
         output = []
