@@ -28,7 +28,7 @@ class LaneDetector:
             print('Stream could not be opened')
             return None
         resized_frame = cv2.resize(frame, (640, 640))
-        return frame
+        return resized_frame
 
     def annotate_lanes(self, camera_name, video_path):
         """
@@ -98,6 +98,9 @@ class LaneDetector:
         roi_length_input = ""
         roi_length = None
 
+        preview_img = cv2.imread("images/preview_roi.png", cv2.IMREAD_UNCHANGED)
+        show_preview = True
+
         def roi_click(event, x, y, flags, param):
             if not input_mode and event == cv2.EVENT_LBUTTONDOWN and len(roi_points) < 4:
                 roi_points.append([int(x), int(y)])
@@ -114,16 +117,39 @@ class LaneDetector:
             if len(roi_points) == 4:
                 cv2.line(temp, tuple(roi_points[3]), tuple(roi_points[0]), (255,0,0), 2)
             scale = max(temp.shape[1], temp.shape[0]) / 1280
+
+            if show_preview and preview_img is not None:
+                max_preview_width = 250
+                scale_factor = max_preview_width / preview_img.shape[1]
+                preview_width = int(preview_img.shape[1] * scale_factor)
+                preview_height = int(preview_img.shape[0] * scale_factor)
+                resized_preview = cv2.resize(preview_img, (preview_width, preview_height))
+
+                x_offset = temp.shape[1] - preview_width
+                y_offset = 0
+
+                if resized_preview.shape[2] == 4:
+                    alpha_s = resized_preview[:, :, 3] / 255.0
+                    alpha_l = 1.0 - alpha_s
+                    for c in range(0, 3):
+                        temp[y_offset:y_offset+preview_height, x_offset:x_offset+preview_width, c] = (
+                            alpha_s * resized_preview[:, :, c] +
+                            alpha_l * temp[y_offset:y_offset+preview_height, x_offset:x_offset+preview_width, c]
+                        )
+                else:
+                    temp[y_offset:y_offset+preview_height, x_offset:x_offset+preview_width] = resized_preview
+
             if input_mode:
                 cv2.putText(temp, f"ROI-Lenght in meters: {roi_length_input}_", (int(temp.shape[1]*0.02), int(temp.shape[0]*0.05)), cv2.FONT_HERSHEY_SIMPLEX, scale*1.2, (0,0,255), 2)
-                roi_tip = "Numbers and . | Backspace: Delete | Enter: Save | ESC: Cancel"
+                roi_tip = "Numbers and . | Backspace: Delete | Enter: Save | ESC: Cancel | P: Toggle Preview"
                 cv2.putText(temp, roi_tip, (int(temp.shape[1]*0.02), int(temp.shape[0]*0.97)), cv2.FONT_HERSHEY_SIMPLEX, scale, (255,255,255), 2)
             elif len(roi_points) < 4:
-                roi_tip = "Leftclick: Set Point | Z: Undo | ESC: Cancel"
+                roi_tip = "Leftclick: Set Point | Z: Undo | ESC: Cancel | P: Toggle Preview"
                 cv2.putText(temp, roi_tip, (int(temp.shape[1]*0.02), int(temp.shape[0]*0.97)), cv2.FONT_HERSHEY_SIMPLEX, scale, (255,255,255), 2)
             else:
-                roi_tip = "Enter: Close ROI and enter length | Z: Undo | ESC: Cancel"
+                roi_tip = "Enter: Close ROI and enter length | Z: Undo | ESC: Cancel | P: Toggle Preview"
                 cv2.putText(temp, roi_tip, (int(temp.shape[1]*0.02), int(temp.shape[0]*0.97)), cv2.FONT_HERSHEY_SIMPLEX, scale, (255,255,255), 2)
+
             cv2.imshow(roi_window, temp)
             key = cv2.waitKey(20) & 0xFF
             if not input_mode:
@@ -132,6 +158,8 @@ class LaneDetector:
                     return
                 elif key == ord('z') and roi_points:
                     roi_points.pop()
+                elif key == ord('p'):
+                    show_preview = not show_preview
                 elif key == 13 and len(roi_points) == 4:
                     input_mode = True
                     roi_length_input = ""
@@ -143,6 +171,8 @@ class LaneDetector:
                         roi_length_input += '.'
                 elif key == 8:
                     roi_length_input = roi_length_input[:-1]
+                elif key == ord('p'):
+                    show_preview = not show_preview
                 elif key == 13:
                     try:
                         roi_length = float(roi_length_input.replace(',', '.'))
@@ -155,6 +185,7 @@ class LaneDetector:
                 elif key == 27:
                     cv2.destroyWindow(roi_window)
                     return
+
         cv2.destroyWindow(roi_window)
 
         if len(roi_points) != 4 or roi_length is None:
