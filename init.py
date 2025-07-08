@@ -14,6 +14,7 @@ from plotter import TrafficPlotter
 
 
 class CameraCalibrationUI(QMainWindow):
+    """ This Class is the UI of the Project """
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Camera Calibration Manager")
