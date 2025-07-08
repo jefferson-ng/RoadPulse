@@ -18,10 +18,11 @@ class SpeedEstimator:
     """ Class to estimate vehicle speeds and manage lane data for a specific camera. """
 
     def __init__(self, camera_name):
-        """ 
+        """
         Initialize the SpeedEstimator with camera-specific data.
+
         Args:
-            camera_name (str): The name of the camera to use for speed estimation.
+            camera_name (str): Name of the camera for speed estimation.
         """
         self.cameras_dir = "cameras"
         self.vehicleTracker = VehicleTracker()
@@ -47,27 +48,31 @@ class SpeedEstimator:
                 self.lane_lines = data["lanes"]
             else:
                 self.lane_polygons = data["lanes"]
-            self.lane_ids = list(range(1, len(self.lane_polygons) + 1)
-                                 ) if self.lane_type == "automatic" else list(range(1, len(self.lane_lines) + 1))
+            self.lane_ids = list(range(1, len(self.lane_polygons) + 1)) if self.lane_type == "automatic" else list(range(1, len(self.lane_lines) + 1))
+
         self.video_path = data["video_path"]
         self.roi = data["roi"]
         self.roi_length = data["roi_length"]
         self.num_lanes = len(self.lane_ids)
         self.total_width = self.num_lanes * self.lane_width
+
         if self.lane_type == "automatic":
             self.heatmap_gen = HeatmapGenerator(
                 self.camera_name, lane_data_dir=self.cameras_dir, decay_factor=0.995)
         else:
             self.heatmap_gen = None
+
         self.world_points = np.array([
             [0, 0],
             [self.total_width, 0],
             [self.total_width, self.roi_length],
             [0, self.roi_length]
         ], dtype=np.float32)
+
         self.homography, _ = cv2.findHomography(
             np.array(self.roi, dtype=np.float32), self.world_points
         )
+
         self.position_history = {}
         self.speed_history = {}
         self.lane_history = {}
@@ -77,6 +82,7 @@ class SpeedEstimator:
         self.start_time = None
 
     def reset_history(self):
+        """ Reset all tracking, speed, lane, and timestamp histories. """
         self.position_history = {}
         self.speed_history = {}
         self.lane_history = {}
@@ -86,6 +92,15 @@ class SpeedEstimator:
         self.start_time = None
 
     def get_lane_for_point(self, point):
+        """
+        Determine which lane a given point belongs to.
+
+        Args:
+            point (tuple): Pixel coordinates (x, y).
+
+        Returns:
+            int or None: Lane ID if found, else None.
+        """
         if self.lane_type == "automatic":
             for idx, poly in enumerate(self.lane_polygons):
                 poly_np = np.array(poly, dtype=np.int32)
@@ -102,8 +117,7 @@ class SpeedEstimator:
                     line_vec = p2 - p1
                     if np.linalg.norm(line_vec) == 0:
                         continue
-                    proj = np.dot(p - p1, line_vec) / \
-                        np.dot(line_vec, line_vec)
+                    proj = np.dot(p - p1, line_vec) / np.dot(line_vec, line_vec)
                     proj = np.clip(proj, 0, 1)
                     closest = p1 + proj * line_vec
                     dist = np.linalg.norm(closest - p)
@@ -116,10 +130,29 @@ class SpeedEstimator:
         return None
 
     def is_in_roi(self, point):
+        """
+        Check if a given point is inside the ROI polygon.
+
+        Args:
+            point (tuple): Pixel coordinates (x, y).
+
+        Returns:
+            bool: True if inside ROI, else False.
+        """
         roi_np = np.array(self.roi, dtype=np.int32)
         return cv2.pointPolygonTest(roi_np, point, False) >= 0
 
     def draw_detections(self, frame, detections):
+        """
+        Draw detections with bounding boxes, lane ID, and speed.
+
+        Args:
+            frame (numpy.ndarray): Frame image.
+            detections (list): List of detection dicts.
+
+        Returns:
+            numpy.ndarray: Frame with drawings.
+        """
         for det in detections:
             x1, y1, x2, y2 = det['bbox']
             class_name = det['type']
@@ -135,12 +168,32 @@ class SpeedEstimator:
         return frame
 
     def pixel_to_world(self, pt):
+        """
+        Convert pixel coordinates to real-world coordinates.
+
+        Args:
+            pt (tuple): Pixel coordinates.
+
+        Returns:
+            numpy.ndarray: Real-world coordinates.
+        """
         px = np.array([[pt[0], pt[1], 1]], dtype=np.float32).T
         wx = self.homography @ px
         wx = wx / wx[2]
         return wx[0:2].flatten()
 
     def update_detection_and_histories(self, det, history_interval, fps):
+        """
+        Update detection history and compute speed.
+
+        Args:
+            det (dict): Detection data.
+            history_interval (int): Max frames for history.
+            fps (int): Frames per second.
+
+        Returns:
+            tuple: (lane_id, speed_kmh)
+        """
         x1, y1, x2, y2 = det['bbox']
         bottom_center = ((x1 + x2) // 2, y2)
         lane_id = self.get_lane_for_point(bottom_center)
@@ -149,11 +202,13 @@ class SpeedEstimator:
         det['world_center'] = world_center
         track_id = det.get('id', None)
         vehicle_type = det.get('type', None)
+
         if track_id is not None:
             if lane_id is not None:
                 self.lane_history[track_id] = lane_id
             if vehicle_type is not None:
                 self.type_history[track_id] = vehicle_type
+
         if self.is_in_roi(bottom_center):
             if track_id is not None:
                 history = self.position_history.setdefault(
@@ -172,11 +227,9 @@ class SpeedEstimator:
                             track_id, deque(maxlen=history_interval))
                         speeds.append(speed_kmh)
                         if len(speeds) > 4:
-                            det['speed_kmh'] = int(
-                                round(statistics.median(speeds)))
+                            det['speed_kmh'] = int(round(statistics.median(speeds)))
                             if self.start_time is not None:
-                                elapsed = timedelta(
-                                    seconds=(self.frame_num / fps))
+                                elapsed = timedelta(seconds=(self.frame_num / fps))
                                 self.track_timestamp[track_id] = self.start_time + elapsed
                         else:
                             det['speed_kmh'] = None
@@ -184,53 +237,67 @@ class SpeedEstimator:
                         det['speed_kmh'] = None
         else:
             det['speed_kmh'] = None
+
         return lane_id, det.get('speed_kmh')
 
     def update_heatmap(self, assignments):
+        """
+        Update the heatmap with bbox-to-lane assignments.
+
+        Args:
+            assignments (list): List of ([x1,y1,x2,y2], lane_id).
+        """
         if self.lane_type == "automatic" and self.heatmap_gen is not None:
             self.heatmap_gen.update_with_assignments(assignments)
 
     def get_lane_status(self, lane_idx, speeds_per_lane, HEAT_THRESHOLDS, SPEED_THRESHOLDS):
-        if lane_idx not in self.lane_ids:
-            return "Free", (0, 200, 0), 0
+        """
+        Determine lane status (Free, Medium, Congested).
+
+        Args:
+            lane_idx (int): Lane ID.
+            speeds_per_lane (dict): Speeds by lane.
+            HEAT_THRESHOLDS (list): Heatmap thresholds.
+            SPEED_THRESHOLDS (list): Speed thresholds.
+
+        Returns:
+            tuple: (status, color, avg_speed)
+        """
         idx = self.lane_ids.index(lane_idx)
         speeds = speeds_per_lane[lane_idx]
         avg_speed = np.mean(speeds) if speeds else 0
 
         if self.lane_type == "manual":
             if len(speeds) == 0:
-                status = "Free"
-                color = (0, 200, 0)
+                return "Free", (0, 200, 0), avg_speed
             elif avg_speed > SPEED_THRESHOLDS[1]:
-                status = "Free"
-                color = (0, 200, 0)
+                return "Free", (0, 200, 0), avg_speed
             elif avg_speed > SPEED_THRESHOLDS[0]:
-                status = "Medium"
-                color = (0, 180, 255)
+                return "Medium", (0, 180, 255), avg_speed
             else:
-                status = "Congested"
-                color = (0, 0, 255)
-            return status, color, avg_speed
+                return "Congested", (0, 0, 255), avg_speed
         else:
             mask = self.heatmap_gen.lane_masks[idx]
             heatmap = self.heatmap_gen.lane_heatmaps[idx]
             values = heatmap[mask == 1]
             mean_heat = np.mean(values) if values.size > 0 else 0
             if len(speeds) == 0 and mean_heat < HEAT_THRESHOLDS[0]:
-                status = "Free"
-                color = (0, 200, 0)
+                return "Free", (0, 200, 0), avg_speed
             elif mean_heat < HEAT_THRESHOLDS[0] and avg_speed > SPEED_THRESHOLDS[1]:
-                status = "Free"
-                color = (0, 200, 0)
+                return "Free", (0, 200, 0), avg_speed
             elif mean_heat < HEAT_THRESHOLDS[1] and avg_speed > SPEED_THRESHOLDS[0]:
-                status = "Medium"
-                color = (0, 180, 255)
+                return "Medium", (0, 180, 255), avg_speed
             else:
-                status = "Congested"
-                color = (0, 0, 255)
-            return status, color, avg_speed
+                return "Congested", (0, 0, 255), avg_speed
 
-    def run_speed_estimation_on_video(self, history_interval=5, enable_enhancement: bool = False):
+    def run_speed_estimation_on_video(self, history_interval=5, enable_enhancement=False):
+        """
+        Run full video speed estimation with visualization.
+
+        Args:
+            history_interval (int): Max frames for smoothing.
+            enable_enhancement (bool): Use enhancement.
+        """
         HEAT_THRESHOLDS = [50, 100]
         SPEED_THRESHOLDS = [10, 60]
         cap = cv2.VideoCapture(self.video_path)
@@ -272,7 +339,6 @@ class SpeedEstimator:
                 pos = (vis_frame.shape[1] - 400, 30 + idx * 40)
                 cv2.putText(vis_frame, label, pos,
                             cv2.FONT_HERSHEY_SIMPLEX, 1.0, color, 3)
-            # ----- SHOW HINTS ON FRAME -----
             bottom_tip = ""
             if self.lane_type == "automatic" and self.heatmap_gen is not None:
                 if show_heatmap:
@@ -286,7 +352,6 @@ class SpeedEstimator:
                 (30, vis_frame.shape[0]-20),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2
             )
-            # --------------------------------
             if show_heatmap and self.lane_type == "automatic" and self.heatmap_gen is not None:
                 vis_frame = self.heatmap_gen.overlay_on_frame(vis_frame)
             cv2.imshow("Lane & Detection Visualization", vis_frame)
@@ -295,7 +360,7 @@ class SpeedEstimator:
                 safe_and_exit = True
             elif key == ord("h") and self.lane_type == "automatic":
                 show_heatmap = not show_heatmap
-            elif key == 27:  # ESC
+            elif key == 27:
                 break
             self.frame_num += 1
 
@@ -307,6 +372,17 @@ class SpeedEstimator:
         cv2.destroyAllWindows()
 
     def estimate_speed(self, results, history_interval=5, fps=30):
+        """
+        Estimate speeds for given detections.
+
+        Args:
+            results (dict): Frame results.
+            history_interval (int): Max frames for smoothing.
+            fps (int): Video FPS.
+
+        Returns:
+            list: List of (track_id, speed_kmh).
+        """
         HEAT_THRESHOLDS = [50, 100]
         SPEED_THRESHOLDS = [10, 60]
         assignments = []
@@ -328,6 +404,12 @@ class SpeedEstimator:
         return output
 
     def save_final_speeds(self, base_dir="speeds"):
+        """
+        Save all speeds to CSV and plot results.
+
+        Args:
+            base_dir (str): Base output directory.
+        """
         cam_dir = os.path.join(base_dir, self.camera_name)
         os.makedirs(cam_dir, exist_ok=True)
         existing = [f for f in os.listdir(

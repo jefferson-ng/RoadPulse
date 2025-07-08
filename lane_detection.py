@@ -15,6 +15,12 @@ class LaneDetector:
         """ 
         Read the first frame of the given video stream.
         Returns the frame, or None if loading fails.
+
+        Args:
+            video_path = Link or Path of wanted video/stream
+
+        Return:
+            frame = First frame of stream
         """
         cap = cv2.VideoCapture(video_path)
         ret, frame = cap.read()
@@ -30,6 +36,10 @@ class LaneDetector:
         Displays the detected lanes on the frame and allows the user to select which ones to save.
         After selection, the user can draw an ROI (4 points), which is also saved in JSON.
         Also saves frame_shape and each selected lane as a list of [x, y] points (OpenCV format).
+
+        Args:
+            camera_name = Name of camera given by user
+            video_path = Link or Path of wanted video/stream
         """
         frame = self.get_frame(video_path)
         if frame is None:

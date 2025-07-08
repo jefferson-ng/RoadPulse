@@ -3,15 +3,23 @@ import matplotlib.pyplot as plt
 import os
 
 class TrafficPlotter:
+    """ This class handles the plotting of gathered CSV files. """
+    
     def __init__(self):
         pass
 
     def plot_lane_stats(self, camera_name, csv_path):
+        """
+        Plots wanted CSV file.
+
+        Args: 
+            camera_name = Name of camera given by user
+            csv_path = Path of CSV file to be plotted
+        """
         df = pd.read_csv("speeds/"+camera_name+"/"+csv_path)
         if 'lane' not in df.columns or 'median_speed' not in df.columns or 'type' not in df.columns:
             raise ValueError("CSV muss mindestens die Spalten 'lane', 'median_speed' und 'type' haben.")
 
-        # Unterstützung für Lane-IDs als int oder str
         df['lane'] = df['lane'].astype(str)
         type_lane_counts = df.groupby(['lane', 'type']).size().unstack(fill_value=0)
 
@@ -21,7 +29,7 @@ class TrafficPlotter:
 
         fig, axs = plt.subplots(1, 2, figsize=(14, 6))
 
-        # Boxplot Geschwindigkeit pro Lane
+        # Boxplot speed per lane
         df.boxplot(column='median_speed', by='lane', ax=axs[0])
         axs[0].set_title('Fahrzeuggeschwindigkeit pro Spur')
         axs[0].set_xlabel('Spur (Lane)')
@@ -29,7 +37,7 @@ class TrafficPlotter:
         axs[0].grid(True)
         axs[0].get_figure().suptitle('')
 
-        # Balkendiagramm Fahrzeugtyp pro Lane
+        # Bar chart of vehicle type per lane
         type_lane_counts.plot(kind='bar', stacked=True, ax=axs[1])
         axs[1].set_title('Fahrzeugtypen pro Spur')
         axs[1].set_xlabel('Spur (Lane)')

@@ -4,17 +4,18 @@ import json
 import os
 
 class HeatmapGenerator:
-    """ HeatmapGenerator für Lane-Heatmaps basierend auf Zuweisungen von BBoxen zu Lanes. """
+    """ HeatmapGenerator for lane heatmaps based on assignments of bounding boxes to lanes. """
+
     def __init__(self, camera_name, lane_data_dir="cameras", decay_factor=0.98):
         self.camera_name = camera_name
         self.decay_factor = decay_factor
 
-        # Lade Lane-Polygone und frame_shape direkt aus der JSON
+        # Load lane polygons and frame shape directly from the JSON file
         json_path = os.path.join(lane_data_dir, f"{camera_name}_data.json")
         with open(json_path, "r") as f:
             data = json.load(f)
 
-        # Anpassung für neue Lane-Struktur
+        # Adjust for new lane structure
         lanes = data["lanes"]
         if isinstance(lanes[0], dict):
             self.lane_polygons = [lane["points"] for lane in lanes]
@@ -24,9 +25,9 @@ class HeatmapGenerator:
             self.lane_ids = list(range(len(lanes)))
 
         self.num_lanes = len(self.lane_polygons)
-        self.frame_shape = tuple(data["frame_shape"])  # (height, width)
+        self.frame_shape = tuple(data["frame_shape"]) 
 
-        # Heatmaps und Masken für jede Lane
+        # Heatmaps and masks for each lane
         self.lane_heatmaps = [np.zeros(self.frame_shape, dtype=np.float32) for _ in self.lane_polygons]
         self.lane_masks = []
         for poly in self.lane_polygons:
@@ -37,11 +38,13 @@ class HeatmapGenerator:
 
     def update_with_assignments(self, assignments):
         """
-        assignments: Liste von [bbox, lane_idx]
-        bbox = [x1, y1, x2, y2] (int oder float)
-        lane_idx = int, Index der Spur, 0-basiert
+        Updates Heatmap with new Informations.
+
+        Args:
+            assignments: List of [bbox, lane_idx]
+                bbox = [x1, y1, x2, y2] (int or float)
+                lane_idx = int, index of the lane, zero-based
         """
-        # ---- Decay anwenden, damit alte Hitze langsam verblasst ----
         for idx in range(self.num_lanes):
             self.lane_heatmaps[idx] *= self.decay_factor
 
@@ -53,14 +56,17 @@ class HeatmapGenerator:
             y1c, y2c = max(0, y1), min(self.frame_shape[0], y2)
             x1c, x2c = max(0, x1), min(self.frame_shape[1], x2)
             if y2c <= y1c or x2c <= x1c:
-                continue  # Leere Box
+                continue  # Empty box
             submask = self.lane_masks[idx][y1c:y2c, x1c:x2c]
             self.lane_heatmaps[idx][y1c:y2c, x1c:x2c] += submask * 2
 
     def get_heatmap(self, lane_idx=None, color=True):
         """
-        lane_idx: None = alle Lanes summiert (addiert), sonst einzelne Lane
-        color: True = Farb-Overlay, False = Grauwert
+        Gets the current Heatmap.
+
+        Args:
+            lane_idx: None = sum all lanes, otherwise return a single lane
+            color: True = color overlay, False = grayscale
         """
         if lane_idx is None:
             summed = np.sum(self.lane_heatmaps, axis=0)
@@ -79,7 +85,11 @@ class HeatmapGenerator:
 
     def overlay_on_frame(self, frame, lane_idx=None, alpha=0.6):
         """
-        Überlagert die Heatmap (aller oder einer Lane) auf das aktuelle Frame.
+        Overlays the heatmap (all lanes or a single lane) on the current frame.
+
+        Args:
+            frame = np.array of a video frame
+            lane_idx: None = overlay all lanes, otherwise overlay a single lane
         """
         heatmap = self.get_heatmap(lane_idx=lane_idx, color=True)
         overlay = cv2.addWeighted(frame, 1 - alpha, heatmap, alpha, 0)
