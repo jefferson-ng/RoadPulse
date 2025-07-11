@@ -24,6 +24,7 @@ from enum import Enum
 from ultralytics import YOLO
 from dataclasses import dataclass, field
 from typing import Dict, List, Tuple, Optional, Any
+from simple_line_crossing import SimpleLineCrossing
 from adaptive_enhancement_system import AdaptiveController
 
 
@@ -111,7 +112,7 @@ class VehicleTracker:
     - Frames from UI applications
     """
 
-    def __init__(self, model_path: str = "models/yolo11s.pt", confidence_threshold: float = 0.4, enable_enhancement: bool = True):
+    def __init__(self, model_path: str = "models/yolo11s.pt", confidence_threshold: float = 0.4, enable_enhancement: bool = True, use_line_crossing: bool = True):
         """
         Initialize the vehicle tracker with model and parameters.
 
@@ -129,18 +130,37 @@ class VehicleTracker:
         if enable_enhancement:
             self.enhancement_controller = AdaptiveController(
                 model_path="models/yolo11n.pt", max_steps=1)
+        else:
+            self.enhancement_controller = None
 
         # Define which YOLO classes we want to track
         self.target_classes = [
             vehicle_type.value for vehicle_type in VehicleType]
 
+        self.use_line_crossing = use_line_crossing
+        self.line_crossing = SimpleLineCrossing() if use_line_crossing else None
+
+        if use_line_crossing:
+            print("🚦 Line-crossing counting mode enabled")
+        else:
+            print("🆔 ID-based counting mode enabled")
+
         print(f"🚗 Vehicle Tracker initialized")
         print(f"📊 Tracking classes: {[vt.name for vt in VehicleType]}")
         print(f"🎯 Confidence threshold: {confidence_threshold}")
 
+    def setup_counting_line(self, frame: np.ndarray) -> bool:
+        """Setup counting line interactively using the provided frame."""
+        if not self.use_line_crossing:
+            print("❌ Line crossing mode not enabled")
+            return False
+
+        return self.line_crossing.define_line_interactively(frame)
+
     def track_vehicles_in_frame(self, frame: np.ndarray, frame_timestamp: Optional[int] = None, enable_enhancement: bool = False) -> Dict[str, Any]:
         """
         Process a single frame to detect and track vehicles.
+        Now supports both ID_based and line-crossing counting modes.
 
         This is the core tracking function that:
         1. Runs YOLO detection on the frame
@@ -194,6 +214,19 @@ class VehicleTracker:
         # Step 4: Prepare comprehensive return data
         tracking_data = self._compile_tracking_results()
 
+        if self.use_line_crossing and self.line_crossing.counting_line:
+            # Use line-crossing counts instead of ID-based counts
+            new_crossings = self.line_crossing.check_crossings(
+                tracking_data['current_detections'])
+            crossing_stats = self.line_crossing.get_crossing_statistics()
+
+            # Replace the counts in tracking_data
+            tracking_data['total_count'] = crossing_stats['total_crossings']
+            tracking_data['counts_by_type'] = crossing_stats['crossings_by_type']
+            tracking_data['line_crossing_info'] = {
+                'new_crossings': new_crossings,
+                'line_defined': crossing_stats['line_defined']
+            }
         return tracking_data
 
     def _extract_detections(self, results, frame_timestamp: Optional[int]) -> List[VehicleDetection]:
@@ -376,17 +409,26 @@ class VehicleTracker:
         Returns:
             Dictionary with current statistics and performance metrics
         """
-        total_count = sum(self.tracking_state.total_counts.values())
+        if self.use_line_crossing and self.line_crossing:
+            crossing_stats = self.line_crossing.get_crossing_statistics()
+            return {
+                'total_vehicles': crossing_stats['total_crossings'],
+                'breakdown': crossing_stats['crossings_by_type'],
+                'frames_processed': self.tracking_state.frames_processed,
+                'counting_method': 'line_crossing'
+            }
+        else:
+            total_count = sum(self.tracking_state.total_counts.values())
 
-        return {
-            'total_vehicles': total_count,
-            'breakdown': {
-                vehicle_type.name.lower(): count
-                for vehicle_type, count in self.tracking_state.total_counts.items()
-            },
-            'frames_processed': self.tracking_state.frames_processed,
-            'active_tracks': len(self.tracking_state.current_detections)
-        }
+            return {
+                'total_vehicles': total_count,
+                'breakdown': {
+                    vehicle_type.name.lower(): count
+                    for vehicle_type, count in self.tracking_state.total_counts.items()
+                },
+                'frames_processed': self.tracking_state.frames_processed,
+                'active_tracks': len(self.tracking_state.current_detections)
+            }
 
 
 # Wrapper Functions for Different Use Cases
@@ -420,7 +462,8 @@ def run_tracking_on_video(video_path: str,
                           display_results: bool = True,
                           max_frames: Optional[int] = None,
                           enable_enhancement: bool = False,
-                          camera_name: str = "no_camera") -> VehicleTracker:
+                          camera_name: str = "no_camera",
+                          use_line_crossing: bool = True) -> VehicleTracker:
     """
     Run vehicle tracking on a complete video file.
 
@@ -452,7 +495,26 @@ def run_tracking_on_video(video_path: str,
     print(f"📊 Video info: {total_frames} frames at {fps:.1f} FPS")
 
     # Initialize tracker
-    tracker = VehicleTracker(model_path)
+    tracker = VehicleTracker(model_path, use_line_crossing=use_line_crossing)
+
+    if use_line_crossing:
+        print("🚦 Line-crossing counting mode enabled!")
+        print("📏 Please define the counting line...")
+
+        # Get first frame for line definition
+        success, first_frame = cap.read()
+        if success:
+            if tracker.setup_counting_line(first_frame):
+                print("✅ Counting line defined successfully!")
+                # Reset video to beginning
+                cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            else:
+                print("❌ Line definition cancelled. Switching to ID-based counting.")
+                tracker.use_line_crossing = False
+                cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+        else:
+            print("❌ Could not read first frame. Switching to ID-based counting.")
+            tracker.use_line_crossing = False
 
     if enable_enhancement:
         print("="*30)
@@ -477,7 +539,7 @@ def run_tracking_on_video(video_path: str,
             # Display results if requested
             if display_results:
                 annotated_frame = _draw_tracking_annotations(
-                    frame, tracking_data)
+                    frame, tracking_data, tracker)
                 cv2.imshow("Vehicle Tracking", annotated_frame)
 
                 # Check for exit key
@@ -493,8 +555,9 @@ def run_tracking_on_video(video_path: str,
             # Progress update
             if frame_count % 100 == 0:
                 stats = tracker.get_statistics_summary()
+                method = stats.get('counting_method', 'unknown')
                 print(
-                    f"📈 Frame {frame_count}: {stats['total_vehicles']} vehicles detected")
+                    f"📈 Frame {frame_count}: {stats['total_vehicles']} vehicles ({method})")
 
     finally:
         # Cleanup
@@ -504,7 +567,9 @@ def run_tracking_on_video(video_path: str,
 
     # Print final statistics
     final_stats = tracker.get_statistics_summary()
-    print("\n📊 Final Statistics:")
+
+    counting_method = final_stats.get('counting_method', 'unknown')
+    print(f"\n📊 Final Statistics ({counting_method.upper()}):")
     print(f"   Total vehicles: {final_stats['total_vehicles']}")
     for vehicle_type, count in final_stats['breakdown'].items():
         print(f"   {vehicle_type.capitalize()}s: {count}")
@@ -523,9 +588,10 @@ def run_tracking_on_video(video_path: str,
     return tracker
 
 
-def _draw_tracking_annotations(frame: np.ndarray, tracking_data: Dict[str, Any]) -> np.ndarray:
+def _draw_tracking_annotations(frame: np.ndarray, tracking_data: Dict[str, Any], tracker: VehicleTracker = None) -> np.ndarray:
     """
     Draw tracking annotations on a frame for visualization.
+    Now supportsacounting line visualization
 
     Args:
         frame: Input frame
@@ -571,14 +637,19 @@ def _draw_tracking_annotations(frame: np.ndarray, tracking_data: Dict[str, Any])
         cv2.putText(annotated_frame, label, (x1, y1 - 5),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
 
+        if tracker and tracker.use_line_crossing and tracker.line_crossing:
+            annotated_frame = tracker.line_crossing.draw_counting_line(
+                annotated_frame)
+
     # Draw statistics panel
-    _draw_statistics_panel(annotated_frame, tracking_data)
+    _draw_statistics_panel(annotated_frame, tracking_data, tracker)
 
     return annotated_frame
 
 
+"""
 def _draw_statistics_panel(frame: np.ndarray, tracking_data: Dict[str, Any]):
-    """Draw statistics panel on the frame."""
+    '''Draw statistics panel on the frame.'''
 
     # Panel background
     panel_height = 120
@@ -602,6 +673,45 @@ def _draw_statistics_panel(frame: np.ndarray, tracking_data: Dict[str, Any]):
             cv2.putText(frame, type_text, (20, y_offset),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
             y_offset += 20
+"""
+
+
+def _draw_statistics_panel(frame: np.ndarray, tracking_data: Dict[str, Any],
+                           tracker: VehicleTracker = None):
+    """Draw statistics panel on the frame."""
+
+    # Panel background - make it bigger for line-crossing info
+    panel_height = 140 if (tracker and tracker.use_line_crossing) else 120
+    cv2.rectangle(frame, (10, 10), (400, panel_height), (0, 0, 0), -1)
+    cv2.rectangle(frame, (10, 10), (400, panel_height), (255, 255, 255), 2)
+
+    method = "Line-Crossing" if (
+        tracker and tracker.use_line_crossing) else "ID-Based"
+    cv2.putText(frame, f"Vehicle Tracking ({method})", (20, 35),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+
+    # Total count
+    total_text = f"Total Vehicles: {tracking_data['total_count']}"
+    cv2.putText(frame, total_text, (20, 60),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+
+    # Breakdown by type
+    y_offset = 80
+    for vehicle_type, count in tracking_data['counts_by_type'].items():
+        if count > 0:  # Only show types with detections
+            type_text = f"{vehicle_type.capitalize()}s: {count}"
+            cv2.putText(frame, type_text, (20, y_offset),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+            y_offset += 20
+
+    if tracker and tracker.use_line_crossing:
+        line_info = tracking_data.get('line_crossing_info', {})
+        if line_info.get('line_defined', False):
+            cv2.putText(frame, "✓ Counting Line Active", (220, 60),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 1)
+        else:
+            cv2.putText(frame, "✗ No Counting Line", (220, 60),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 1)
 
 
 # Example usage and testing
@@ -623,7 +733,8 @@ if __name__ == "__main__":
             model_path="models/yolo11l.pt",
             display_results=True,
             max_frames=1000,  # Process first 100 frames for demo
-            enable_enhancement=False
+            enable_enhancement=False,
+            use_line_crossing=True
         )
 
         # Get final statistics
