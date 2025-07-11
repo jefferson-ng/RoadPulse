@@ -326,10 +326,7 @@ class SpeedEstimator:
         SPEED_THRESHOLDS = [30, 70]
         cap, first_frame = self.safe_video_capture(self.video_path)
         if cap is None:
-            print("Stream could not be opened.")
-            return
-        if not cap.isOpened():
-            print("Stream could not be opened.")
+            print("Stream closed.")
             return
         w, h, fps = (int(cap.get(x)) for x in (
             cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT, cv2.CAP_PROP_FPS))
