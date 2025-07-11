@@ -15,6 +15,7 @@ from plotter import TrafficPlotter
 
 class CameraCalibrationUI(QMainWindow):
     """ This Class is the UI of the Project """
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Camera Calibration Manager")
@@ -105,7 +106,7 @@ class CameraCalibrationUI(QMainWindow):
         if mode == "track":
             import vehicle_tracking
             vehicle_tracking.run_tracking_on_video(
-                camera['video_path'], "models/yolo11l.pt", enable_enhancement=enhancement_enabled)
+                camera['video_path'], "models/yolo11s.pt", enable_enhancement=enhancement_enabled, camera_name=camera['camera_name'])
         elif mode == "speed":
             speedEstimator = SpeedEstimator(camera["camera_name"])
             if hasattr(speedEstimator, "lane_type") and speedEstimator.lane_type == "manual":

@@ -164,7 +164,7 @@ class VehicleTracker:
         # Step 0: Frame enhancement
         if self.enhancement_controller is not None and enable_enhancement:
             try:
-                enhanced_frame, _ = self.enhancement_controller.process_frame_lightweight(
+                enhanced_frame, _ = self.enhancement_controller.process_frame(
                     frame)
                 processing_frame = enhanced_frame
             except Exception as e:
@@ -419,7 +419,8 @@ def run_tracking_on_video(video_path: str,
                           model_path: str = "models/yolo11s.pt",
                           display_results: bool = True,
                           max_frames: Optional[int] = None,
-                          enable_enhancement: bool = False) -> VehicleTracker:
+                          enable_enhancement: bool = False,
+                          camera_name: str = "no_camera") -> VehicleTracker:
     """
     Run vehicle tracking on a complete video file.
 
@@ -508,6 +509,16 @@ def run_tracking_on_video(video_path: str,
     for vehicle_type, count in final_stats['breakdown'].items():
         print(f"   {vehicle_type.capitalize()}s: {count}")
     print(f"   Frames processed: {final_stats['frames_processed']}")
+
+    # Generate vehicle count plot
+    print("\n📈 Generating vehicle count plot...")
+    try:
+        from plotter import TrafficPlotter
+        plotter = TrafficPlotter()
+        plotter.plot_vehicle_counts(camera_name, final_stats)
+        print("✅ Vehicle count plot generated successfully!")
+    except Exception as e:
+        print(f"⚠️ Failed to generate vehicle count plot: {e}")
 
     return tracker
 

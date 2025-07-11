@@ -13,7 +13,6 @@ venv/
 ENV/
 env.bak/
 venv.bak/
-CLAUDE.md
 *.egg-info/
 dist/
 build/
