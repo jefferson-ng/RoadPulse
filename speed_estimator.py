@@ -214,6 +214,11 @@ class SpeedEstimator:
                 history = self.position_history.setdefault(
                     track_id, deque(maxlen=history_interval + 1))
                 history.append((world_center, self.frame_num))
+
+                if self.start_time is not None and track_id not in self.track_timestamp:
+                    elapsed = timedelta(seconds=(self.frame_num / fps))
+                    self.track_timestamp[track_id] = self.start_time + elapsed
+
                 if len(history) > 1:
                     old_pos, old_frame = history[0]
                     dt = (self.frame_num - old_frame) / fps
@@ -228,9 +233,6 @@ class SpeedEstimator:
                         speeds.append(speed_kmh)
                         if len(speeds) > 4:
                             det['speed_kmh'] = int(round(statistics.median(speeds)))
-                            if self.start_time is not None:
-                                elapsed = timedelta(seconds=(self.frame_num / fps))
-                                self.track_timestamp[track_id] = self.start_time + elapsed
                         else:
                             det['speed_kmh'] = None
                     else:
@@ -239,6 +241,7 @@ class SpeedEstimator:
             det['speed_kmh'] = None
 
         return lane_id, det.get('speed_kmh')
+
 
     def update_heatmap(self, assignments):
         """

@@ -14,14 +14,16 @@ from plotter import TrafficPlotter
 
 
 class CameraCalibrationUI(QMainWindow):
-    """ This Class is the UI of the Project """
+    """Main window class for the Camera Calibration Manager UI."""
 
     def __init__(self):
+        """Initialize the main window, directories and load camera data."""
         super().__init__()
         self.setWindowTitle("Camera Calibration Manager")
         self.setGeometry(100, 100, 800, 600)
         self.script_dir = os.path.dirname(os.path.abspath(__file__))
         self.cameras_dir = os.path.join(self.script_dir, "cameras")
+        self.streams_file = os.path.join(self.script_dir, "saved_streams.json")
         os.makedirs(self.cameras_dir, exist_ok=True)
         os.makedirs("speeds", exist_ok=True)
         self.cameras = []
@@ -29,6 +31,7 @@ class CameraCalibrationUI(QMainWindow):
         self.setup_ui()
 
     def setup_ui(self):
+        """Set up all UI widgets, layouts and connect signals."""
         self.main_widget = QWidget()
         self.main_layout = QVBoxLayout()
         self.title_label = QLabel("Camera Calibration Manager")
@@ -61,6 +64,7 @@ class CameraCalibrationUI(QMainWindow):
         self.setCentralWidget(self.main_widget)
 
     def load_camera_data(self):
+        """Load all saved camera calibration JSON files into self.cameras."""
         self.cameras = []
         for file_path in glob.glob(os.path.join(self.cameras_dir, "*_data.json")):
             try:
@@ -74,6 +78,7 @@ class CameraCalibrationUI(QMainWindow):
                 print(f"Error loading {file_path}: {str(e)}")
 
     def update_camera_list(self):
+        """Update the camera list widget with the loaded camera data."""
         self.camera_list.clear()
         for cam in self.cameras:
             method = cam.get('method', 'automatic')
@@ -86,17 +91,27 @@ class CameraCalibrationUI(QMainWindow):
             self.camera_list.addItem(item_text)
 
     def on_camera_selected(self, item):
+        """Handle double-click on a camera item to open the operation dialog.
+
+        Args:
+            item (QListWidgetItem): The selected item from the list.
+        """
         index = self.camera_list.row(item)
         camera = self.cameras[index]
         dialog = OperationDialog(camera, self)
         if dialog.exec_() == QDialog.Accepted:
-            # Get the toggle state
-            enhancement_setting = dialog.enhancement_enabled
             self.start_operation(
                 camera, dialog.selected_mode, dialog.selected_csv, dialog.enhancement_enabled)
 
     def start_operation(self, camera, mode, csv_file=None, enhancement_enabled=False):
+        """Start the selected operation (track, speed, or plot) for the camera.
 
+        Args:
+            camera (dict): The selected camera data.
+            mode (str): The operation mode ('track', 'speed', 'plot').
+            csv_file (str, optional): The CSV file for plotting, if needed.
+            enhancement_enabled (bool, optional): Whether to enable video enhancement.
+        """
         msg = QMessageBox()
         msg.setWindowTitle("Operation Started")
         msg.setText(f"Starting {mode} for:\n\n"
@@ -106,7 +121,9 @@ class CameraCalibrationUI(QMainWindow):
         if mode == "track":
             import vehicle_tracking
             vehicle_tracking.run_tracking_on_video(
-                camera['video_path'], "models/yolo11s.pt", enable_enhancement=enhancement_enabled, camera_name=camera['camera_name'])
+                camera['video_path'], "models/yolo11s.pt",
+                enable_enhancement=enhancement_enabled,
+                camera_name=camera['camera_name'])
         elif mode == "speed":
             speedEstimator = SpeedEstimator(camera["camera_name"])
             if hasattr(speedEstimator, "lane_type") and speedEstimator.lane_type == "manual":
@@ -119,17 +136,27 @@ class CameraCalibrationUI(QMainWindow):
         elif mode == "plot":
             if not csv_file:
                 QMessageBox.warning(
-                    self, "No Results", f"No result CSV file selected for camera {camera['camera_name']}.")
+                    self, "No Results",
+                    f"No result CSV file selected for camera {camera['camera_name']}.")
                 return
             plotter = TrafficPlotter()
             plotter.plot_lane_stats(camera["camera_name"], csv_file)
 
     def calibrate_new_camera(self):
-        dialog = CalibrateDialog(self)
+        """Open the calibration dialog, save new calibration and update the camera list."""
+        streams = []
+        if os.path.exists(self.streams_file):
+            with open(self.streams_file, "r") as f:
+                streams = json.load(f)
+        dialog = CalibrateDialog(streams, self)
         if dialog.exec_() == QDialog.Accepted:
             video_path = dialog.video_path
             camera_name = dialog.camera_name
             method = dialog.method
+            if video_path not in streams:
+                streams.append(video_path)
+                with open(self.streams_file, "w") as f:
+                    json.dump(streams, f, indent=4)
             if method == "manual":
                 detector = ManualLaneDetector()
                 detector.annotate(camera_name, video_path)
@@ -140,29 +167,60 @@ class CameraCalibrationUI(QMainWindow):
             self.update_camera_list()
 
     def delete_calibration(self):
+        """Delete the selected camera calibration and optionally its collected data."""
         if not self.camera_list.selectedItems():
             QMessageBox.warning(self, "Error", "No camera selected")
             return
         index = self.camera_list.currentRow()
         camera = self.cameras[index]
+
         reply = QMessageBox.question(
             self, "Confirm Delete",
             f"Delete calibration for:\n\n"
             f"Camera: {camera['camera_name']}\n"
             f"File: {camera['filename']}",
-            QMessageBox.Yes | QMessageBox.No)
+            QMessageBox.Yes | QMessageBox.No
+        )
         if reply == QMessageBox.Yes:
+            data_reply = QMessageBox.question(
+                self, "Delete Collected Data",
+                f"Also delete all collected data (speeds & plots) for '{camera['camera_name']}'?",
+                QMessageBox.Yes | QMessageBox.No
+            )
             try:
                 os.remove(camera['filepath'])
+
+                if data_reply == QMessageBox.Yes:
+                    speeds_dir = os.path.join("speeds", camera['camera_name'])
+                    if os.path.exists(speeds_dir):
+                        for f in os.listdir(speeds_dir):
+                            os.remove(os.path.join(speeds_dir, f))
+                        os.rmdir(speeds_dir)
+
+                    plots_dir = os.path.join("plots", camera['camera_name'])
+                    if os.path.exists(plots_dir):
+                        for f in os.listdir(plots_dir):
+                            os.remove(os.path.join(plots_dir, f))
+                        os.rmdir(plots_dir)
+
                 self.load_camera_data()
                 self.update_camera_list()
             except Exception as e:
                 QMessageBox.critical(
-                    self, "Error", f"Failed to delete:\n{str(e)}")
+                    self, "Error", f"Failed to delete:\n{str(e)}"
+                )
 
 
 class OperationDialog(QDialog):
+    """Dialog for selecting an operation to run for a selected camera."""
+
     def __init__(self, camera, parent=None):
+        """Initialize the operation dialog.
+
+        Args:
+            camera (dict): The selected camera data.
+            parent (QWidget, optional): The parent widget.
+        """
         super().__init__(parent)
         self.setWindowTitle("Select Operation")
         self.selected_mode = None
@@ -196,70 +254,45 @@ class OperationDialog(QDialog):
         ok_btn.clicked.connect(self.accept)
         cancel_btn.clicked.connect(self.reject)
         self.combo.setCurrentIndex(0)
-
-        # ADD: Enhancement toggle button
         self.setup_enhancement_button()
         layout.addWidget(self.enhancement_button)
 
     def toggle_enhancement(self):
+        """Toggle the enhancement mode on or off."""
         self.enhancement_enabled = not self.enhancement_enabled
         self.update_button_style()
 
     def setup_enhancement_button(self):
+        """Set up the toggle button for video enhancement."""
         self.enhancement_button = QPushButton("✖️ Enhancement: OFF")
         self.enhancement_enabled = False
         self.enhancement_button.clicked.connect(self.toggle_enhancement)
         self.update_button_style()
 
     def update_button_style(self):
+        """Update the enhancement button style based on current state."""
         if self.enhancement_enabled:
             self.enhancement_button.setText("🎨 Enhancement: ON")
-            self.enhancement_button.setStyleSheet("""
-                QPushButton {
-                background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
-                                                  stop: 0 #4CAF50, stop: 1 #45a049);
-                border: 2px solid #45a049;
-                border-radius: 8px;
-                color: white;
-                font-weight: bold;
-                font-size: 12px;
-                padding: 8px 16px;
-                min-height: 20px;
-                }
-                QPushButton:hover {
-                background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
-                                                  stop: 0 #5CBF60, stop: 1 #55b059);
-                }
-            """)
+            self.enhancement_button.setStyleSheet(
+                "QPushButton {background-color: #4CAF50; color: white;}")
         else:
-            self.enhancement_button.setText(
-                "✖️ Enhancement: OFF")
-            self.enhancement_button.setStyleSheet("""
-                QPushButton {
-                background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
-                                                  stop: 0 #f44336, stop: 1 #d32f2f);
-                border: 2px solid #d32f2f;
-                border-radius: 8px;
-                color: white;
-                font-weight: bold;
-                font-size: 12px;
-                padding: 8px 16px;
-                min-height: 20px;
-                }
-                QPushButton:hover {
-                background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
-                                                  stop: 0 #f66356, stop: 1 #e33f2f);
-                }
-            """)
+            self.enhancement_button.setText("✖️ Enhancement: OFF")
+            self.enhancement_button.setStyleSheet(
+                "QPushButton {background-color: #f44336; color: white;}")
 
     def on_operation_changed(self, idx):
+        """Show or hide CSV selection widgets depending on selected operation.
+
+        Args:
+            idx (int): The index of the selected operation.
+        """
         is_plot = (self.combo.currentIndex() == 2)
         self.csv_label.setVisible(is_plot)
         self.csv_list.setVisible(is_plot)
 
     def accept(self):
-        self.selected_mode = ["track", "speed",
-                              "plot"][self.combo.currentIndex()]
+        """Accept the dialog and set selected mode and CSV if needed."""
+        self.selected_mode = ["track", "speed", "plot"][self.combo.currentIndex()]
         if self.selected_mode == "plot":
             selected = self.csv_list.currentItem()
             if not selected:
@@ -271,17 +304,32 @@ class OperationDialog(QDialog):
 
 
 class CalibrateDialog(QDialog):
-    def __init__(self, parent=None):
+    """Dialog for calibrating a new camera."""
+
+    def __init__(self, saved_streams, parent=None):
+        """Initialize the calibration dialog.
+
+        Args:
+            saved_streams (list): Previously saved stream URLs.
+            parent (QWidget, optional): The parent widget.
+        """
         super().__init__(parent)
         self.setWindowTitle("Calibrate New Camera")
         self.video_path = None
         self.camera_name = None
         self.method = None
         layout = QVBoxLayout(self)
-        label1 = QLabel("Enter video stream path:")
+        label1 = QLabel("Select saved stream or enter new link:")
         layout.addWidget(label1)
+        self.stream_combo = QComboBox()
+        self.stream_combo.addItem("-- Enter new link --")
+        for s in saved_streams:
+            self.stream_combo.addItem(s)
+        layout.addWidget(self.stream_combo)
         self.video_input = QLineEdit()
         layout.addWidget(self.video_input)
+        self.info_label = QLabel("Note: Streams may be temporarily unavailable.")
+        layout.addWidget(self.info_label)
         label2 = QLabel("Enter camera name:")
         layout.addWidget(label2)
         self.name_input = QLineEdit()
@@ -300,17 +348,37 @@ class CalibrateDialog(QDialog):
         layout.addLayout(btn_layout)
         ok_btn.clicked.connect(self.accept)
         cancel_btn.clicked.connect(self.reject)
+        self.stream_combo.currentIndexChanged.connect(self.on_stream_changed)
         self.method_combo.currentIndexChanged.connect(self.on_method_changed)
 
+    def on_stream_changed(self, idx):
+        """Handle changes when a different stream is selected.
+
+        Args:
+            idx (int): Index of the selected stream.
+        """
+        if idx == 0:
+            self.video_input.setEnabled(True)
+        else:
+            self.video_input.setText(self.stream_combo.currentText())
+            self.video_input.setEnabled(False)
+
     def on_method_changed(self, idx):
+        """Show information if manual method is selected.
+
+        Args:
+            idx (int): Index of the selected method.
+        """
         method = self.method_combo.currentText()
         if method == "manual":
             QMessageBox.information(
                 self, "Hinweis",
-                "Heatmap-Visualisierung ist nur mit automatischer Lane Detection verfügbar. Resultiert in schlechterer Verkehrsanalyse."
+                "Heatmap-Visualisierung ist nur mit automatischer Lane Detection verfügbar. "
+                "Resultiert in schlechterer Verkehrsanalyse."
             )
 
     def accept(self):
+        """Validate input and accept the dialog if valid."""
         video = self.video_input.text().strip()
         name = self.name_input.text().strip()
         method = self.method_combo.currentText()
@@ -325,6 +393,7 @@ class CalibrateDialog(QDialog):
 
 
 if __name__ == "__main__":
+    """Entry point for launching the Camera Calibration Manager UI."""
     app = QApplication(sys.argv)
     window = CameraCalibrationUI()
     window.setWindowFlags(Qt.Window | Qt.WindowTitleHint |

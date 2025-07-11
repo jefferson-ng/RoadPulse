@@ -27,6 +27,7 @@ build/
 # Calibration and output files
 calibrations/
 *.json
+!saved_streams.json
 lane_data/
 
 # VSCode settings
