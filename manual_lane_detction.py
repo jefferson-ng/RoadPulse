@@ -30,6 +30,27 @@ class ManualLaneDetector:
             self.current_lane += 1
             self.drawing = False
 
+    def get_frame(self, video_path):
+        """
+        Read the first frame of the given video stream.
+        Returns the frame, or None if loading fails.
+        """
+        try:
+            cap = cv2.VideoCapture(video_path)
+            if not cap.isOpened():
+                print(f"Could not open video stream: {video_path}")
+                return None
+            ret, frame = cap.read()
+            cap.release()
+            if not ret or frame is None:
+                print(f"Could not read frame from {video_path}")
+                return None
+            return frame
+        except Exception as e:
+            print(f"Exception while opening/reading video: {video_path}")
+            print(f"{type(e).__name__}: {e}")
+            return None
+
     def annotate(self, camera_name, video_path):
         """ 
         This method annotates takes the first rame of a stream and lets the user annotate the frame 
@@ -42,13 +63,7 @@ class ManualLaneDetector:
         self.current_lane = 0
         self.drawing = False
 
-        cap = cv2.VideoCapture(video_path)
-        if not cap.isOpened():
-            raise FileNotFoundError(f"Could not open video stream: {video_path}")
-        ret, frame = cap.read()
-        cap.release()
-        if frame is None:
-            raise FileNotFoundError(f"Could not read frame from {video_path}")
+        frame = self.get_frame(video_path)
 
         clone = frame.copy()
         cv2.namedWindow("Manual Lane Annotation")

@@ -12,22 +12,25 @@ class LaneDetector:
         self.model = YOLO('models/lane_model_v3.pt')
 
     def get_frame(self, video_path):
-        """ 
+        """
         Read the first frame of the given video stream.
         Returns the frame, or None if loading fails.
-
-        Args:
-            video_path = Link or Path of wanted video/stream
-
-        Return:
-            frame = First frame of stream
         """
-        cap = cv2.VideoCapture(video_path)
-        ret, frame = cap.read()
-        if not ret:
-            print('Stream could not be opened')
+        try:
+            cap = cv2.VideoCapture(video_path)
+            if not cap.isOpened():
+                print(f"Could not open video stream: {video_path}")
+                return None
+            ret, frame = cap.read()
+            cap.release()
+            if not ret or frame is None:
+                print(f"Could not read frame from {video_path}")
+                return None
+            return frame
+        except Exception as e:
+            print(f"Exception while opening/reading video: {video_path}")
+            print(f"{type(e).__name__}: {e}")
             return None
-        return frame
 
     def annotate_lanes(self, camera_name, video_path):
         """
