@@ -30,6 +30,7 @@ class SimpleLineCrossing:
             'bus': 0,
             'truck': 0
         }
+        self.color = (156, 59, 168)
 
     def set_counting_line(self, point1: Tuple[int, int], point2: Tuple[int, int]):
         """Set the counting line coordinates."""
@@ -67,10 +68,10 @@ class SimpleLineCrossing:
 
             # Draw existing points
             for i, point in enumerate(points):
-                cv2.circle(temp_frame, point, 8, (0, 255, 0), -1)
+                cv2.circle(temp_frame, point, 8, self.color, -1)
                 cv2.putText(temp_frame, f"P{i+1}",
                             (point[0] + 15, point[1]),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, self.color, 2)
 
             cv2.imshow(window_name, temp_frame)
 
@@ -81,11 +82,11 @@ class SimpleLineCrossing:
 
         # Draw final line
         final_frame = display_frame.copy()
-        cv2.line(final_frame, points[0], points[1], (0, 255, 0), 3)
-        cv2.circle(final_frame, points[0], 8, (0, 255, 0), -1)
-        cv2.circle(final_frame, points[1], 8, (0, 255, 0), -1)
+        cv2.line(final_frame, points[0], points[1], self.color, 3)
+        cv2.circle(final_frame, points[0], 8, self.color, -1)
+        cv2.circle(final_frame, points[1], 8, self.color, -1)
         cv2.putText(final_frame, "Line defined! Press any key to continue",
-                    (20, frame.shape[0] - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+                    (20, frame.shape[0] - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, self.color, 2)
 
         cv2.imshow(window_name, final_frame)
         cv2.waitKey(0)
@@ -167,17 +168,17 @@ class SimpleLineCrossing:
 
         result_frame = frame.copy()
         cv2.line(result_frame, self.counting_line[0], self.counting_line[1],
-                 (0, 255, 0), 3)
+                 self.color, 3)
 
         # Draw line endpoints
-        cv2.circle(result_frame, self.counting_line[0], 8, (0, 255, 0), -1)
-        cv2.circle(result_frame, self.counting_line[1], 8, (0, 255, 0), -1)
+        cv2.circle(result_frame, self.counting_line[0], 8, self.color, -1)
+        cv2.circle(result_frame, self.counting_line[1], 8, self.color, -1)
 
         # Add label
         mid_x = (self.counting_line[0][0] + self.counting_line[1][0]) // 2
         mid_y = (self.counting_line[0][1] + self.counting_line[1][1]) // 2
         cv2.putText(result_frame, "COUNTING LINE", (mid_x - 60, mid_y - 10),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, self.color, 2)
 
         return result_frame
 

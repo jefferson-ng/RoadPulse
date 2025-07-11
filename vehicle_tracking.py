@@ -647,35 +647,6 @@ def _draw_tracking_annotations(frame: np.ndarray, tracking_data: Dict[str, Any],
     return annotated_frame
 
 
-"""
-def _draw_statistics_panel(frame: np.ndarray, tracking_data: Dict[str, Any]):
-    '''Draw statistics panel on the frame.'''
-
-    # Panel background
-    panel_height = 120
-    cv2.rectangle(frame, (10, 10), (350, panel_height), (0, 0, 0), -1)
-    cv2.rectangle(frame, (10, 10), (350, panel_height), (255, 255, 255), 2)
-
-    # Title
-    cv2.putText(frame, "Vehicle Tracking Statistics", (20, 35),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
-
-    # Total count
-    total_text = f"Total Vehicles: {tracking_data['total_count']}"
-    cv2.putText(frame, total_text, (20, 60),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
-
-    # Breakdown by type
-    y_offset = 80
-    for vehicle_type, count in tracking_data['counts_by_type'].items():
-        if count > 0:  # Only show types with detections
-            type_text = f"{vehicle_type.capitalize()}s: {count}"
-            cv2.putText(frame, type_text, (20, y_offset),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
-            y_offset += 20
-"""
-
-
 def _draw_statistics_panel(frame: np.ndarray, tracking_data: Dict[str, Any],
                            tracker: VehicleTracker = None):
     """Draw statistics panel on the frame."""
@@ -707,11 +678,11 @@ def _draw_statistics_panel(frame: np.ndarray, tracking_data: Dict[str, Any],
     if tracker and tracker.use_line_crossing:
         line_info = tracking_data.get('line_crossing_info', {})
         if line_info.get('line_defined', False):
-            cv2.putText(frame, "✓ Counting Line Active", (220, 60),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 1)
+            cv2.putText(frame, "Counting Line Active", (220, 60),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (156, 59, 168), 1)
         else:
-            cv2.putText(frame, "✗ No Counting Line", (220, 60),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 1)
+            cv2.putText(frame, "No Counting Line", (220, 60),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 1)
 
 
 # Example usage and testing
@@ -724,7 +695,7 @@ if __name__ == "__main__":
     print("🚀 Starting vehicle tracking demonstration...")
 
     # Replace with your video path
-    video_path = "videos/test_video3.mp4"
+    video_path = "videos/test_video1.mp4"
 
     try:
         # Run tracking on video with visualization
