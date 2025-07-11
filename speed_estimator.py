@@ -91,6 +91,27 @@ class SpeedEstimator:
         self.frame_num = 0
         self.start_time = None
 
+    def safe_video_capture(self, video_path):
+        """
+        Open a video stream/file robustly.
+        Returns: (cap, first_frame) or (None, None) if failed.
+        """
+        try:
+            cap = cv2.VideoCapture(video_path)
+            if not cap.isOpened():
+                print(f"Could not open video/stream: {video_path}")
+                return None, None
+            ret, frame = cap.read()
+            if not ret or frame is None:
+                print(f"Could not read first frame from {video_path}")
+                cap.release()
+                return None, None
+            return cap, frame
+        except Exception as e:
+            print(f"Exception while opening/reading video/stream: {video_path}")
+            print(f"{type(e).__name__}: {e}")
+            return None, None
+
     def get_lane_for_point(self, point):
         """
         Determine which lane a given point belongs to.
@@ -303,9 +324,9 @@ class SpeedEstimator:
         """
         HEAT_THRESHOLDS = [50, 100]
         SPEED_THRESHOLDS = [30, 70]
-        cap = cv2.VideoCapture(self.video_path)
-        if not cap.isOpened():
-            print("Stream could not be opened.")
+        cap, first_frame = self.safe_video_capture(self.video_path)
+        if cap is None:
+            print("Stream closed.")
             return
         w, h, fps = (int(cap.get(x)) for x in (
             cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT, cv2.CAP_PROP_FPS))

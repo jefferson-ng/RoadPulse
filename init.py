@@ -23,7 +23,7 @@ class CameraCalibrationUI(QMainWindow):
         self.setGeometry(100, 100, 800, 600)
         self.script_dir = os.path.dirname(os.path.abspath(__file__))
         self.cameras_dir = os.path.join(self.script_dir, "cameras")
-        self.streams_file = os.path.join(self.script_dir, "saved_streams.json")
+        self.streams_file = os.path.join(self.script_dir, "test_streams.json")
         os.makedirs(self.cameras_dir, exist_ok=True)
         os.makedirs("speeds", exist_ok=True)
         self.cameras = []
@@ -153,10 +153,6 @@ class CameraCalibrationUI(QMainWindow):
             video_path = dialog.video_path
             camera_name = dialog.camera_name
             method = dialog.method
-            if video_path not in streams:
-                streams.append(video_path)
-                with open(self.streams_file, "w") as f:
-                    json.dump(streams, f, indent=4)
             if method == "manual":
                 detector = ManualLaneDetector()
                 detector.annotate(camera_name, video_path)
@@ -306,11 +302,11 @@ class OperationDialog(QDialog):
 class CalibrateDialog(QDialog):
     """Dialog for calibrating a new camera."""
 
-    def __init__(self, saved_streams, parent=None):
+    def __init__(self, test_streams, parent=None):
         """Initialize the calibration dialog.
 
         Args:
-            saved_streams (list): Previously saved stream URLs.
+            test_streams (list): Previously saved stream URLs.
             parent (QWidget, optional): The parent widget.
         """
         super().__init__(parent)
@@ -323,7 +319,7 @@ class CalibrateDialog(QDialog):
         layout.addWidget(label1)
         self.stream_combo = QComboBox()
         self.stream_combo.addItem("-- Enter new link --")
-        for s in saved_streams:
+        for s in test_streams:
             self.stream_combo.addItem(s)
         layout.addWidget(self.stream_combo)
         self.video_input = QLineEdit()

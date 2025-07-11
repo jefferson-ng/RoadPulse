@@ -30,6 +30,27 @@ class ManualLaneDetector:
             self.current_lane += 1
             self.drawing = False
 
+    def get_frame(self, video_path):
+        """
+        Read the first frame of the given video stream.
+        Returns the frame, or None if loading fails.
+        """
+        try:
+            cap = cv2.VideoCapture(video_path)
+            if not cap.isOpened():
+                print(f"Could not open video/stream: {video_path}")
+                return None
+            ret, frame = cap.read()
+            cap.release()
+            if not ret or frame is None:
+                print(f"Could not read frame from {video_path}")
+                return None
+            return frame
+        except Exception as e:
+            print(f"Exception while opening/reading video/stream: {video_path}")
+            print(f"{type(e).__name__}: {e}")
+            return None
+
     def annotate(self, camera_name, video_path):
         """ 
         This method annotates takes the first rame of a stream and lets the user annotate the frame 
@@ -42,13 +63,7 @@ class ManualLaneDetector:
         self.current_lane = 0
         self.drawing = False
 
-        cap = cv2.VideoCapture(video_path)
-        if not cap.isOpened():
-            raise FileNotFoundError(f"Could not open video stream: {video_path}")
-        ret, frame = cap.read()
-        cap.release()
-        if frame is None:
-            raise FileNotFoundError(f"Could not read frame from {video_path}")
+        frame = self.get_frame(video_path)
 
         clone = frame.copy()
         cv2.namedWindow("Manual Lane Annotation")
@@ -84,6 +99,9 @@ class ManualLaneDetector:
         roi_length_input = ""
         roi_length = None
 
+        preview_img = cv2.imread("images/preview_roi.png", cv2.IMREAD_UNCHANGED)
+        show_preview = True
+
         def roi_click(event, x, y, flags, param):
             if not input_mode and event == cv2.EVENT_LBUTTONDOWN and len(roi_points) < 4:
                 roi_points.append([int(x), int(y)])
@@ -99,15 +117,38 @@ class ManualLaneDetector:
                     cv2.line(temp, tuple(roi_points[idx-1]), tuple(pt), (255,0,0), 2)
             if len(roi_points) == 4:
                 cv2.line(temp, tuple(roi_points[3]), tuple(roi_points[0]), (255,0,0), 2)
+            scale = max(temp.shape[1], temp.shape[0]) / 1280
+
+            if show_preview and preview_img is not None:
+                max_preview_width = 250
+                scale_factor = max_preview_width / preview_img.shape[1]
+                preview_width = int(preview_img.shape[1] * scale_factor)
+                preview_height = int(preview_img.shape[0] * scale_factor)
+                resized_preview = cv2.resize(preview_img, (preview_width, preview_height))
+
+                x_offset = temp.shape[1] - preview_width
+                y_offset = 0
+
+                if resized_preview.shape[2] == 4:
+                    alpha_s = resized_preview[:, :, 3] / 255.0
+                    alpha_l = 1.0 - alpha_s
+                    for c in range(0, 3):
+                        temp[y_offset:y_offset+preview_height, x_offset:x_offset+preview_width, c] = (
+                            alpha_s * resized_preview[:, :, c] +
+                            alpha_l * temp[y_offset:y_offset+preview_height, x_offset:x_offset+preview_width, c]
+                        )
+                else:
+                    temp[y_offset:y_offset+preview_height, x_offset:x_offset+preview_width] = resized_preview
+
             if input_mode:
                 cv2.putText(temp, f"ROI-Länge in Metern: {roi_length_input}_", (30, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0,0,255), 2)
-                roi_control = "Nur Zahlen und Punkt | Backspace: löschen | Enter: Speichern | ESC: Abbrechen"
+                roi_control = "Numbers and . | Backspace: Delete | Enter: Save | ESC: Cancel | P: Toggle Preview"
                 cv2.putText(temp, roi_control, (30, temp.shape[0]-20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2)
             elif len(roi_points) < 4:
-                roi_control = "Linksklick: Punkt setzen | Z: Undo | ESC: Abbrechen"
+                roi_control = "Leftclick: Set Point | Z: Undo | ESC: Cancel | P: Toggle Preview"
                 cv2.putText(temp, roi_control, (30, temp.shape[0]-20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2)
             else:
-                roi_control = "Enter: ROI schließen und Länge eingeben | Z: Undo | ESC: Abbrechen"
+                roi_control = "Enter: Close ROI and enter length | Z: Undo | ESC: Cancel | P: Toggle Preview"
                 cv2.putText(temp, roi_control, (30, temp.shape[0]-20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255,255,255), 2)
             cv2.imshow(roi_window, temp)
             key = cv2.waitKey(20) & 0xFF
@@ -117,6 +158,8 @@ class ManualLaneDetector:
                     return
                 elif key == ord('z') and roi_points:
                     roi_points.pop()
+                elif key == ord('p'):
+                    show_preview = not show_preview
                 elif key == 13 and len(roi_points) == 4:
                     input_mode = True
                     roi_length_input = ""
@@ -128,6 +171,8 @@ class ManualLaneDetector:
                         roi_length_input += '.'
                 elif key == 8:
                     roi_length_input = roi_length_input[:-1]
+                elif key == ord('p'):
+                    show_preview = not show_preview
                 elif key == 13:
                     try:
                         roi_length = float(roi_length_input.replace(',', '.'))
