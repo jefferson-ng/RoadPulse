@@ -22,6 +22,7 @@ class CameraCalibrationUI(QMainWindow):
         self.setGeometry(100, 100, 800, 600)
         self.script_dir = os.path.dirname(os.path.abspath(__file__))
         self.cameras_dir = os.path.join(self.script_dir, "cameras")
+        self.streams_file = os.path.join(self.script_dir, "saved_streams.json")
         os.makedirs(self.cameras_dir, exist_ok=True)
         os.makedirs("speeds", exist_ok=True)
         self.cameras = []
@@ -90,7 +91,6 @@ class CameraCalibrationUI(QMainWindow):
         camera = self.cameras[index]
         dialog = OperationDialog(camera, self)
         if dialog.exec_() == QDialog.Accepted:
-            # Get the toggle state
             enhancement_setting = dialog.enhancement_enabled
             self.start_operation(
                 camera, dialog.selected_mode, dialog.selected_csv, dialog.enhancement_enabled)
@@ -125,11 +125,19 @@ class CameraCalibrationUI(QMainWindow):
             plotter.plot_lane_stats(camera["camera_name"], csv_file)
 
     def calibrate_new_camera(self):
-        dialog = CalibrateDialog(self)
+        streams = []
+        if os.path.exists(self.streams_file):
+            with open(self.streams_file, "r") as f:
+                streams = json.load(f)
+        dialog = CalibrateDialog(streams, self)
         if dialog.exec_() == QDialog.Accepted:
             video_path = dialog.video_path
             camera_name = dialog.camera_name
             method = dialog.method
+            if video_path not in streams:
+                streams.append(video_path)
+                with open(self.streams_file, "w") as f:
+                    json.dump(streams, f, indent=4)
             if method == "manual":
                 detector = ManualLaneDetector()
                 detector.annotate(camera_name, video_path)
@@ -196,8 +204,6 @@ class OperationDialog(QDialog):
         ok_btn.clicked.connect(self.accept)
         cancel_btn.clicked.connect(self.reject)
         self.combo.setCurrentIndex(0)
-
-        # ADD: Enhancement toggle button
         self.setup_enhancement_button()
         layout.addWidget(self.enhancement_button)
 
@@ -214,43 +220,10 @@ class OperationDialog(QDialog):
     def update_button_style(self):
         if self.enhancement_enabled:
             self.enhancement_button.setText("🎨 Enhancement: ON")
-            self.enhancement_button.setStyleSheet("""
-                QPushButton {
-                background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
-                                                  stop: 0 #4CAF50, stop: 1 #45a049);
-                border: 2px solid #45a049;
-                border-radius: 8px;
-                color: white;
-                font-weight: bold;
-                font-size: 12px;
-                padding: 8px 16px;
-                min-height: 20px;
-                }
-                QPushButton:hover {
-                background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
-                                                  stop: 0 #5CBF60, stop: 1 #55b059);
-                }
-            """)
+            self.enhancement_button.setStyleSheet("""QPushButton {background-color: #4CAF50; color: white;}""")
         else:
-            self.enhancement_button.setText(
-                "✖️ Enhancement: OFF")
-            self.enhancement_button.setStyleSheet("""
-                QPushButton {
-                background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
-                                                  stop: 0 #f44336, stop: 1 #d32f2f);
-                border: 2px solid #d32f2f;
-                border-radius: 8px;
-                color: white;
-                font-weight: bold;
-                font-size: 12px;
-                padding: 8px 16px;
-                min-height: 20px;
-                }
-                QPushButton:hover {
-                background-color: qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1,
-                                                  stop: 0 #f66356, stop: 1 #e33f2f);
-                }
-            """)
+            self.enhancement_button.setText("✖️ Enhancement: OFF")
+            self.enhancement_button.setStyleSheet("""QPushButton {background-color: #f44336; color: white;}""")
 
     def on_operation_changed(self, idx):
         is_plot = (self.combo.currentIndex() == 2)
@@ -258,8 +231,7 @@ class OperationDialog(QDialog):
         self.csv_list.setVisible(is_plot)
 
     def accept(self):
-        self.selected_mode = ["track", "speed",
-                              "plot"][self.combo.currentIndex()]
+        self.selected_mode = ["track", "speed", "plot"][self.combo.currentIndex()]
         if self.selected_mode == "plot":
             selected = self.csv_list.currentItem()
             if not selected:
@@ -271,17 +243,26 @@ class OperationDialog(QDialog):
 
 
 class CalibrateDialog(QDialog):
-    def __init__(self, parent=None):
+    def __init__(self, saved_streams, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Calibrate New Camera")
         self.video_path = None
         self.camera_name = None
         self.method = None
         layout = QVBoxLayout(self)
-        label1 = QLabel("Enter video stream path:")
+        label1 = QLabel("Select saved stream or enter new link:")
         layout.addWidget(label1)
+        self.stream_combo = QComboBox()
+        self.stream_combo.addItem("-- Enter new link --")
+        for s in saved_streams:
+            self.stream_combo.addItem(s)
+        layout.addWidget(self.stream_combo)
         self.video_input = QLineEdit()
         layout.addWidget(self.video_input)
+
+        self.info_label = QLabel("Note: Streams may be temporarily unavailable.")
+        layout.addWidget(self.info_label)
+
         label2 = QLabel("Enter camera name:")
         layout.addWidget(label2)
         self.name_input = QLineEdit()
@@ -300,7 +281,15 @@ class CalibrateDialog(QDialog):
         layout.addLayout(btn_layout)
         ok_btn.clicked.connect(self.accept)
         cancel_btn.clicked.connect(self.reject)
+        self.stream_combo.currentIndexChanged.connect(self.on_stream_changed)
         self.method_combo.currentIndexChanged.connect(self.on_method_changed)
+
+    def on_stream_changed(self, idx):
+        if idx == 0:
+            self.video_input.setEnabled(True)
+        else:
+            self.video_input.setText(self.stream_combo.currentText())
+            self.video_input.setEnabled(False)
 
     def on_method_changed(self, idx):
         method = self.method_combo.currentText()

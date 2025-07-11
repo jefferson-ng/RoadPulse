@@ -27,8 +27,7 @@ class LaneDetector:
         if not ret:
             print('Stream could not be opened')
             return None
-        resized_frame = cv2.resize(frame, (640, 640))
-        return resized_frame
+        return frame
 
     def annotate_lanes(self, camera_name, video_path):
         """
