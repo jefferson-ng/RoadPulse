@@ -19,7 +19,7 @@ class LaneDetector:
         try:
             cap = cv2.VideoCapture(video_path)
             if not cap.isOpened():
-                print(f"Could not open video stream: {video_path}")
+                print(f"Could not open video/stream: {video_path}")
                 return None
             ret, frame = cap.read()
             cap.release()
@@ -28,7 +28,7 @@ class LaneDetector:
                 return None
             return frame
         except Exception as e:
-            print(f"Exception while opening/reading video: {video_path}")
+            print(f"Exception while opening/reading video/stream: {video_path}")
             print(f"{type(e).__name__}: {e}")
             return None
 
