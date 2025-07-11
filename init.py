@@ -153,20 +153,44 @@ class CameraCalibrationUI(QMainWindow):
             return
         index = self.camera_list.currentRow()
         camera = self.cameras[index]
+
         reply = QMessageBox.question(
             self, "Confirm Delete",
             f"Delete calibration for:\n\n"
             f"Camera: {camera['camera_name']}\n"
             f"File: {camera['filename']}",
-            QMessageBox.Yes | QMessageBox.No)
+            QMessageBox.Yes | QMessageBox.No
+        )
         if reply == QMessageBox.Yes:
+            data_reply = QMessageBox.question(
+                self, "Delete Collected Data",
+                f"Also delete all collected data (speeds & plots) for '{camera['camera_name']}'?",
+                QMessageBox.Yes | QMessageBox.No
+            )
             try:
                 os.remove(camera['filepath'])
+
+                if data_reply == QMessageBox.Yes:
+                    speeds_dir = os.path.join("speeds", camera['camera_name'])
+                    if os.path.exists(speeds_dir):
+                        for f in os.listdir(speeds_dir):
+                            os.remove(os.path.join(speeds_dir, f))
+                        os.rmdir(speeds_dir)
+
+                    plots_dir = os.path.join("plots", camera['camera_name'])
+                    if os.path.exists(plots_dir):
+                        for f in os.listdir(plots_dir):
+                            os.remove(os.path.join(plots_dir, f))
+                        os.rmdir(plots_dir)
+
                 self.load_camera_data()
                 self.update_camera_list()
             except Exception as e:
                 QMessageBox.critical(
-                    self, "Error", f"Failed to delete:\n{str(e)}")
+                    self, "Error", f"Failed to delete:\n{str(e)}"
+                )
+
+
 
 
 class OperationDialog(QDialog):
