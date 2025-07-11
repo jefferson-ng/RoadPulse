@@ -2,5 +2,7 @@ opencv-python
 numpy
 torch
 ultralytics
-yt-dlp
 PyQt5
+pandas
+matplotlib
+yt-dlp
