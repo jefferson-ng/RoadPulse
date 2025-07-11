@@ -341,7 +341,7 @@ class SpeedEstimator:
                 print('Stream ended.')
                 break
             results = self.vehicleTracker.track_vehicles_in_frame(
-                frame, enable_enhancement)
+                frame, enable_enhancement=enable_enhancement)
             assignments = []
             speeds_per_lane = {lane_id: [] for lane_id in self.lane_ids}
             for det in results['current_detections']:
