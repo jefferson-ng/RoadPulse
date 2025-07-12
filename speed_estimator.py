@@ -253,7 +253,7 @@ class SpeedEstimator:
                             track_id, deque(maxlen=history_interval))
                         speeds.append(speed_kmh)
                         if len(speeds) > 4:
-                            det['speed_kmh'] = int(round(statistics.median(speeds)))
+                            det['speed_kmh'] = int(round(statistics.mean(speeds)))
                         else:
                             det['speed_kmh'] = None
                     else:
@@ -447,7 +447,7 @@ class SpeedEstimator:
                 ["id", "type", "lane", "median_speed", "timestamp"])
             for track_id, speeds in self.speed_history.items():
                 if len(speeds) > 0:
-                    median_speed = int(round(statistics.median(speeds)))
+                    median_speed = int(round(statistics.mean(speeds)))
                     last_lane = self.lane_history.get(track_id, None)
                     last_type = self.type_history.get(track_id, None)
                     ts = self.track_timestamp.get(track_id, None)
