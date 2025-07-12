@@ -19,7 +19,7 @@ class CameraCalibrationUI(QMainWindow):
     def __init__(self):
         """Initialize the main window, directories and load camera data."""
         super().__init__()
-        self.setWindowTitle("Camera Calibration Manager")
+        self.setWindowTitle("Vision-based traffic-scene surveillance")
         self.setGeometry(100, 100, 800, 600)
         self.script_dir = os.path.dirname(os.path.abspath(__file__))
         self.cameras_dir = os.path.join(self.script_dir, "cameras")
