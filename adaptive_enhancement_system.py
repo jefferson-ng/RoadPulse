@@ -401,7 +401,7 @@ class AdaptiveController:
             tracker="botsort.yaml",
             verbose=False,
             persist=True,
-            classes=[2, 7]  # Cars and trucks
+            classes=[2, 3, 5, 7]  # Cars, motorcycles, buses and trucks
         )
 
 
