@@ -322,7 +322,7 @@ class SpeedEstimator:
             history_interval (int): Max frames for smoothing.
             enable_enhancement (bool): Use enhancement.
         """
-        HEAT_THRESHOLDS = [50, 100]
+        HEAT_THRESHOLDS = [40, 80]
         SPEED_THRESHOLDS = [30, 70]
         cap, first_frame = self.safe_video_capture(self.video_path)
         if cap is None:
@@ -407,7 +407,7 @@ class SpeedEstimator:
         Returns:
             list: List of (track_id, speed_kmh).
         """
-        HEAT_THRESHOLDS = [50, 100]
+        HEAT_THRESHOLDS = [40, 80]
         SPEED_THRESHOLDS = [30, 70]
         assignments = []
         speeds_per_lane = {lane_id: [] for lane_id in self.lane_ids}
