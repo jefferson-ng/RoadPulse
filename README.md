@@ -1,6 +1,6 @@
 Steps to run this.
 
-1.Create a virtuall environment then run pip install -r requirements.txt
+1. Create a virtuall environment then run pip install -r requirements.txt
 
 2. run the following command : "python init.py"
 
@@ -10,4 +10,7 @@ Steps to run this.
 
 5. Follow the instructions given in each mode and contemplate the result. You can also find documentations to each specific module telling you how to run it individually if need be.
 
-Problems: If Window is not movable on Linux, use "QT_QPA_PLATFORM=xcb python init.py" -> Linux Problem with this Library
+Notes:  This project has been tested on Windows, macOS, and Ubuntu 24.04.
+        While it runs smoothly on Windows and macOS, running it on Linux (Ubuntu 24.04) can cause issues with GUI components such as cv2.imshow and PyQt5, due to conflicts between OpenCV and Qt.
+        Manual configuration is required on Linux to ensure proper GUI functionality.
+        We therefore recommend using Windows or macOS for a hassle-free experience.
