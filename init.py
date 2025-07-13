@@ -34,7 +34,7 @@ class CameraCalibrationUI(QMainWindow):
         """Set up all UI widgets, layouts and connect signals."""
         self.main_widget = QWidget()
         self.main_layout = QVBoxLayout()
-        self.title_label = QLabel("Camera Calibration Manager")
+        self.title_label = QLabel("Vision-based traffic scene surveillance")
         self.title_label.setAlignment(Qt.AlignCenter)
         self.title_label.setStyleSheet(
             "font-size: 20px; font-weight: bold; margin-bottom: 15px;")

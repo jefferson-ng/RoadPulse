@@ -253,7 +253,7 @@ class SpeedEstimator:
                             track_id, deque(maxlen=history_interval))
                         speeds.append(speed_kmh)
                         if len(speeds) > 4:
-                            det['speed_kmh'] = int(round(statistics.mean(speeds)))
+                            det['speed_kmh'] = int(round(statistics.median(speeds)))
                         else:
                             det['speed_kmh'] = None
                     else:
