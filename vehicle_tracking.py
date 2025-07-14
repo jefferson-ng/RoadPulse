@@ -695,7 +695,7 @@ if __name__ == "__main__":
     print("🚀 Starting vehicle tracking demonstration...")
 
     # Replace with your video path
-    video_path = "videos/test_video1.mp4"
+    video_path = "videos/test_video4.mp4"
 
     try:
         # Run tracking on video with visualization
@@ -703,7 +703,7 @@ if __name__ == "__main__":
             video_path=video_path,
             model_path="models/yolo11l.pt",
             display_results=True,
-            max_frames=1000,  # Process first 100 frames for demo
+            max_frames=100,  # Process first 100 frames for demo
             enable_enhancement=False,
             use_line_crossing=True
         )
