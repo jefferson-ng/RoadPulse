@@ -1,0 +1,8 @@
+opencv-python
+numpy
+torch
+ultralytics
+PyQt5
+pandas
+matplotlib
+yt-dlp

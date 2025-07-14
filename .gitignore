@@ -1,0 +1,52 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+*.egg-info/
+dist/
+build/
+
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints
+
+# PyQt5 UI files
+*.ui
+
+# Calibration and output files
+calibrations/
+*.json
+!test_streams.json
+lane_data/
+
+# VSCode settings
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# YOLO Models files 
+yolo*
+
+
+# Processed data files
+*.jpg 
+*.mp4
+*.avi
+archive/*
+cameras/
+speeds/
+plots/*
+experiments/*
